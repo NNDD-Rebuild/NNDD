@@ -72,6 +72,7 @@ package org.mineap.nndd.player {
     import org.mineap.nndd.util.DateUtil;
     import org.mineap.nndd.util.LibraryUtil;
     import org.mineap.nndd.util.NumberUtil;
+    import org.mineap.nndd.util.FfmpegInstaller;
     import org.mineap.nndd.util.PathMaker;
     import org.mineap.nndd.util.RelationTypeUtil;
     import org.mineap.nndd.util.ThumbInfoAnalyzer;
@@ -1004,7 +1005,22 @@ package org.mineap.nndd.player {
                     videoPlayer.label_downloadStatus.text = "DMSストリームの取得に失敗しました";
                 }
             });
-            downloader.startDownload(masterUrl, tempDir, "dms_stream_" + (new Date()).time);
+
+            // マイリスト一覧は動画の準備を待たずに取得する(ffmpeg が無くてもマイリストに追加できるように)
+            if (Login.canAuthenticate(UserManager.instance.user, UserManager.instance.password)) {
+                myListGroupUpdate(PathMaker.getVideoID(videoTitle));
+            }
+
+            FfmpegInstaller.ensure(videoPlayer, function(isFound: Boolean): void {
+                // 確認画面を出している間に停止・別の再生が始まった場合は何もしない
+                if (self._dmsStreamDownloader != downloader) return;
+                if (!isFound) {
+                    LogManager.instance.addLog("DMS stream: ffmpegが無いため再生できません");
+                    videoPlayer.label_downloadStatus.text = "ffmpegが無いため再生できません";
+                    return;
+                }
+                downloader.startDownload(masterUrl, tempDir, "dms_stream_" + (new Date()).time);
+            }, true);
         }
 
         // File.urlはパスをURLエンコードする(スペース→%20)が、NNDDの通常のダウンロード済み動画パスは
