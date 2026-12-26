@@ -53,7 +53,7 @@ jobs:
         run: |
           tar xzf apache-flex-sdk-4.16.1-bin.tar.gz
           mv apache-flex-sdk-4.16.1-bin /c/airsdk
-          unzip AdobeAIRSDK.zip -d /c/airsdk
+          7z x -y AdobeAIRSDK.zip -o"C:/airsdk"
           cp OSMF2_0.swc /c/airsdk/frameworks/libs/osmf.swc
 
       # category list update: 無効化 (2026-07-12)
