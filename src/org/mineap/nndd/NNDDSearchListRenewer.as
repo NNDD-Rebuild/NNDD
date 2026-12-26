@@ -4,15 +4,15 @@ package org.mineap.nndd {
     import flash.events.EventDispatcher;
     import flash.events.HTTPStatusEvent;
     import flash.events.IOErrorEvent;
+    import flash.events.SecurityErrorEvent;
+    import flash.net.URLLoader;
 
     import mx.collections.ArrayCollection;
 
-    import org.mineap.nicovideo4as.Login;
     import org.mineap.nicovideo4as.analyzer.SearchResultAnalyzer;
+    import org.mineap.nicovideo4as.loader.api.ApiNvSearchAccess;
     import org.mineap.nicovideo4as.loader.api.ApiSearchAccess;
-    import org.mineap.nicovideo4as.model.search.SearchOrderType;
     import org.mineap.nicovideo4as.model.search.SearchResultItem;
-    import org.mineap.nicovideo4as.model.search.SearchSortType;
     import org.mineap.nicovideo4as.model.search.SearchType;
     import org.mineap.nndd.library.LibraryManagerBuilder;
     import org.mineap.nndd.model.NNDDSearchSortType;
@@ -30,13 +30,12 @@ package org.mineap.nndd {
         public static const RENEW_FAIL: String = "RenewFail";
 
 
-        private var _login: Login = new Login();
-
         private var _searchLoader: ApiSearchAccess = new ApiSearchAccess();
 
-        private var _user: String;
+        private var _nvSearchLoader: ApiNvSearchAccess = new ApiNvSearchAccess();
 
-        private var _password: String;
+        /** 代替の検索API(nvapi)を使っているか */
+        private var _isFallback: Boolean = false;
 
         private var _word: String;
 
@@ -55,8 +54,6 @@ package org.mineap.nndd {
 
 
         public function renew(
-            user: String,
-            password: String,
             word: String,
             searchType: SearchType,
             sort: int,
@@ -67,79 +64,93 @@ package org.mineap.nndd {
             LogManager.instance.addLog("検索を開始します(word:" + word + ", sort:" + sort + ", order:" + order + ", page:" +
                                        page + ")");
 
-            this._user = user;
-            this._password = password;
             this._word = word;
             this._sort = sort;
             this._order = order;
             this._page = page;
             this._searchType = searchType;
 
-            login();
-        }
-
-        private function login(): void {
-
-            this._login.addEventListener(Login.LOGIN_SUCCESS, loginSuccessEventHandler);
-            this._login.addEventListener(Login.NO_LOGIN, loginSuccessEventHandler);
-            this._login.addEventListener(Login.LOGIN_FAIL, failEventHandler);
-
-            this._login.login(this._user, this._password);
-
-        }
-
-        private function loginSuccessEventHandler(event: Event): void {
-
-            this._searchLoader.addEventListener(Event.COMPLETE, loadCompleteEventHandler);
-            this._searchLoader.addEventListener(
-                HTTPStatusEvent.HTTP_RESPONSE_STATUS,
-                function (event: HTTPStatusEvent): void {
-                    trace(event);
-                    LogManager.instance.addLog("\t\t" + event.type + ", status=" + event.status);
-                }
-            );
-            this._searchLoader.addEventListener(IOErrorEvent.IO_ERROR, failEventHandler);
-
-            var sort: SearchSortType = NNDDSearchSortType.convertSortTypeNumToN4A(this._sort);
-            var order: SearchOrderType = NNDDSearchSortType.convertSortOrderTypeNumToN4A(this._order);
+            // 検索APIはログイン不要。ログイン処理の失敗で検索まで止まらないよう、直接アクセスする
+            addLoaderListeners(this._searchLoader, searchFailEventHandler);
 
             LogManager.instance.addLog("検索APIへアクセス中...");
 
-            this._searchLoader.search(_searchType, _word, _page, sort, order);
+            this._searchLoader.search(
+                _searchType,
+                _word,
+                _page,
+                NNDDSearchSortType.convertSortTypeNumToN4A(this._sort),
+                NNDDSearchSortType.convertSortOrderTypeNumToN4A(this._order)
+            );
+        }
+
+        private function addLoaderListeners(loader: URLLoader, failHandler: Function): void {
+            loader.addEventListener(Event.COMPLETE, loadCompleteEventHandler);
+            loader.addEventListener(HTTPStatusEvent.HTTP_RESPONSE_STATUS, httpResponseStatusEventHandler);
+            loader.addEventListener(IOErrorEvent.IO_ERROR, failHandler);
+            loader.addEventListener(SecurityErrorEvent.SECURITY_ERROR, failHandler);
+        }
+
+        private function httpResponseStatusEventHandler(event: HTTPStatusEvent): void {
+            trace(event);
+            LogManager.instance.addLog("\t\t" + event.type + ", status=" + event.status);
+        }
+
+        /**
+         * 検索API(スナップショット検索)に接続できなかったとき、nvapi で検索し直す。
+         * スナップショット検索のサーバーは対応する暗号化方式が少なく、環境によっては接続できないため。
+         */
+        private function searchFailEventHandler(event: ErrorEvent): void {
+            LogManager.instance.addLog("検索APIへのアクセスに失敗:" + event);
+
+            if (this._page > ApiNvSearchAccess.MAX_PAGE) {
+                failEventHandler(event);
+                return;
+            }
+
+            LogManager.instance.addLog("代替の検索APIへアクセス中...");
+
+            this._isFallback = true;
+            addLoaderListeners(this._nvSearchLoader, failEventHandler);
+            this._nvSearchLoader.search(
+                _searchType,
+                _word,
+                _page,
+                NNDDSearchSortType.convertSortTypeNumToN4A(this._sort),
+                NNDDSearchSortType.convertSortOrderTypeNumToN4A(this._order)
+            );
         }
 
         private function loadCompleteEventHandler(event: Event): void {
 
             try {
 
-                var serachResutlAnalyzer: SearchResultAnalyzer = new SearchResultAnalyzer(this._searchLoader.data);
-
-                _result = serachResutlAnalyzer;
-
-                LogManager.instance.addLog("検索完了");
-
-                close();
-                dispatchEvent(new Event(RENEW_SUCCESS));
+                _result = new SearchResultAnalyzer(String((event.currentTarget as URLLoader).data));
 
             } catch (error: Error) {
                 LogManager.instance.addLog("検索失敗:" + error);
                 trace(error);
                 close();
                 dispatchEvent(new ErrorEvent(RENEW_FAIL, false, false, error.message));
+                return;
             }
+
+            LogManager.instance.addLog("検索完了");
+            close();
+            dispatchEvent(new Event(RENEW_SUCCESS));
 
         }
 
-        private function failEventHandler(event: Event): void {
+        private function failEventHandler(event: ErrorEvent): void {
             LogManager.instance.addLog("検索失敗:" + event);
             trace(event);
             close();
-            dispatchEvent(new ErrorEvent(RENEW_FAIL, false, false, event.toString()));
+            dispatchEvent(new ErrorEvent(RENEW_FAIL, false, false, event.text));
         }
 
         public function close(): void {
             try {
-                this._login.close();
+                this._nvSearchLoader.close();
             } catch (error: Error) {
                 error.getStackTrace();
             }
@@ -153,6 +164,14 @@ package org.mineap.nndd {
 
         public function get result(): SearchResultAnalyzer {
             return this._result;
+        }
+
+        /**
+         * 検索結果のページ数を返します。代替の検索APIでは、取得できる上限までに制限します。
+         */
+        public function get pageCount(): int {
+            var count: int = Math.ceil(this._result.totalCount / 100);
+            return this._isFallback ? Math.min(count, ApiNvSearchAccess.MAX_PAGE) : count;
         }
 
         public function createSearchList(): ArrayCollection {

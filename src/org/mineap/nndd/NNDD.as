@@ -64,7 +64,6 @@ import mx.managers.PopUpManager;
 
 import org.mineap.nicovideo4as.Login;
 import org.mineap.nicovideo4as.UserAgentManager;
-import org.mineap.nicovideo4as.analyzer.SearchResultAnalyzer;
 import org.mineap.nicovideo4as.loader.RankingLoader;
 import org.mineap.nicovideo4as.model.search.SearchType;
 import org.mineap.nicovideo4as.util.HtmlUtil;
@@ -5121,8 +5120,7 @@ private function searchNicoButtonClicked(pageCount: int = 1): void {
                     function (event: Event): void {
                         button_SearchNico.label = "検索";
 
-                        var analyzer: SearchResultAnalyzer = nnddSearchListRenewer.result;
-                        var pageCount: int = Math.ceil(analyzer.totalCount / 100);
+                        var pageCount: int = nnddSearchListRenewer.pageCount;
 
                         searchProvider = nnddSearchListRenewer.createSearchList();
 
@@ -5149,14 +5147,26 @@ private function searchNicoButtonClicked(pageCount: int = 1): void {
                     }
                 );
 
+                nnddSearchListRenewer.addEventListener(
+                    NNDDSearchListRenewer.RENEW_FAIL,
+                    function (event: ErrorEvent): void {
+                        button_SearchNico.label = "検索";
+                        nnddSearchListRenewer = null;
+                        if (loading != null) {
+                            loading.stop();
+                            loading.remove();
+                            loading = null;
+                        }
+                        Alert.show("検索に失敗しました。\n" + event.text, Message.M_ERROR);
+                    }
+                );
+
                 var nnddSearchSortType: NNDDSearchSortType = SearchSortString.convertSortTypeFromIndex(comboBox_sortType.selectedIndex);
                 var searchType: SearchType = SearchType.SEARCH;
                 if (combobox_serchType.selectedIndex == 1) {
                     searchType = SearchType.TAG;
                 }
                 nnddSearchListRenewer.renew(
-                    UserManager.instance.user,
-                    UserManager.instance.password,
                     searchWord,
                     searchType,
                     nnddSearchSortType.sort,
