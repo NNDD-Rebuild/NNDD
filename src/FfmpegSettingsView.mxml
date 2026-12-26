@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mx:Canvas xmlns:fx="http://ns.adobe.com/mxml/2009"
+           xmlns:s="library://ns.adobe.com/flex/spark"
+           xmlns:mx="library://ns.adobe.com/flex/mx"
+           creationComplete="creationCompleteHandler()" show="refresh()">
+    <fx:Script>
+        <![CDATA[
+        import org.mineap.nndd.util.FfmpegInstaller;
+        import org.mineap.nndd.util.FfmpegUtil;
+
+        private var _installer: FfmpegInstaller = new FfmpegInstaller();
+
+        private function creationCompleteHandler(): void {
+            _installer.addEventListener(Event.CHANGE, function (event: Event): void {
+                refresh();
+            });
+            refresh();
+        }
+
+        private function refresh(): void {
+            // show は、画面の部品ができる前にも呼ばれることがある
+            if (!initialized) {
+                return;
+            }
+            var ffmpeg: File = FfmpegUtil.findFfmpeg();
+            var isFound: Boolean = ffmpeg != null;
+
+            radio_ffmpeg.enabled = isFound;
+            radio_ffmpeg.selected = isFound && FfmpegUtil.isUseFfmpeg;
+            radio_standard.selected = !radio_ffmpeg.selected;
+
+            text_path.text = isFound ? ffmpeg.nativePath : "見つかりません";
+            button_install.label = isFound ? "再インストール" : "インストール";
+            button_install.enabled = FfmpegInstaller.isSupported && !_installer.isInstalling;
+            button_cancel.enabled = _installer.canCancel;
+            progressBar.visible = _installer.isInstalling;
+            progressBar.setProgress(_installer.progress, 1);
+            text_status.text = FfmpegInstaller.isSupported
+                ? _installer.message
+                : "この環境にはインストールできません(64bit版のWindowsが必要です)。";
+        }
+
+        private function muxerChanged(isUseFfmpeg: Boolean): void {
+            // RadioButton は無効のときも click を送出する
+            if (isUseFfmpeg && !radio_ffmpeg.enabled) {
+                return;
+            }
+            FfmpegUtil.isUseFfmpeg = isUseFfmpeg;
+        }
+        ]]>
+    </fx:Script>
+
+    <s:VGroup paddingLeft="10" paddingRight="10" width="100%">
+
+        <s:HGroup width="100%">
+            <mx:Label text="動画の結合方法" fontWeight="bold"/>
+            <mx:HRule width="100%" height="20"/>
+        </s:HGroup>
+        <s:VGroup paddingLeft="20" paddingBottom="10" width="100%">
+            <mx:RadioButton id="radio_standard" groupName="muxer" label="標準（ffmpeg不要）"
+                            click="muxerChanged(false)"/>
+            <mx:RadioButton id="radio_ffmpeg" groupName="muxer" label="ffmpeg"
+                            click="muxerChanged(true)"/>
+            <mx:Text width="100%" selectable="false"
+                     text="ダウンロードやストリーミング再生で、映像と音声を1つのファイルにまとめる方法です。標準でうまく再生できない動画があるときに、ffmpegを試してください。次の動画から反映されます。"/>
+        </s:VGroup>
+
+        <s:HGroup width="100%">
+            <mx:Label text="ffmpeg" fontWeight="bold"/>
+            <mx:HRule width="100%" height="20"/>
+        </s:HGroup>
+        <s:VGroup paddingLeft="20" paddingBottom="10" width="100%">
+            <s:HGroup width="100%">
+                <mx:Label text="場所:"/>
+                <mx:Text id="text_path" width="100%"/>
+            </s:HGroup>
+            <s:HGroup verticalAlign="middle">
+                <mx:Button id="button_install" label="インストール" click="_installer.install()"/>
+                <mx:Button id="button_cancel" label="キャンセル" click="_installer.cancel()"/>
+                <mx:LinkButton label="配布元を開く"
+                               click="navigateToURL(new URLRequest(FfmpegInstaller.SITE_URL))"/>
+            </s:HGroup>
+            <mx:Text width="100%" selectable="false"
+                     text="gyan.dev の ffmpeg 9.1（GPLv3、約114MB）をダウンロードして、NNDDのデータフォルダに保存します。"/>
+            <mx:ProgressBar id="progressBar" width="300" mode="manual" label="" visible="false"/>
+            <mx:Text id="text_status" width="100%"/>
+        </s:VGroup>
+
+    </s:VGroup>
+</mx:Canvas>

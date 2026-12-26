@@ -48,6 +48,7 @@ package org.mineap.nndd {
     import org.mineap.nndd.model.NNDDVideo;
     import org.mineap.nndd.player.comment.Command;
     import org.mineap.nndd.server.RequestType;
+    import org.mineap.nndd.util.FfmpegUtil;
     import org.mineap.nndd.util.PathMaker;
     import org.mineap.nndd.util.ThumbInfoAnalyzer;
     import org.mineap.util.config.ConfigManager;
@@ -1622,6 +1623,7 @@ package org.mineap.nndd {
             } else {
                 // ダウンロードモード: セグメントを取得しながら 1 本の MP4 にまとめる
                 _dmsHlsDownloader = new DmsHlsDownloader();
+                _dmsHlsDownloader.ffmpeg = FfmpegUtil.selectedFfmpeg;
                 _dmsHlsDownloader.logCallback = function(msg: String): void {
                     LogManager.instance.addLog(msg);
                 };

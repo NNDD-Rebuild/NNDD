@@ -2774,6 +2774,7 @@
                                               creationComplete="connectionStatusViewCreationCompleteHandler(event)">
                     </ns1:ConnectionStatusView>
                 </mx:Canvas>
+                <ns1:FfmpegSettingsView label="ffmpeg" width="100%" height="100%"/>
             </mx:TabNavigator>
 
             <mx:LinkButton label="https://github.com/NNDD-Rebuild/NNDD" right="10" bottom="10"

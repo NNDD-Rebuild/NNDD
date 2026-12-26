@@ -72,6 +72,7 @@ package org.mineap.nndd.player {
     import org.mineap.nndd.util.DateUtil;
     import org.mineap.nndd.util.LibraryUtil;
     import org.mineap.nndd.util.NumberUtil;
+    import org.mineap.nndd.util.FfmpegUtil;
     import org.mineap.nndd.util.PathMaker;
     import org.mineap.nndd.util.RelationTypeUtil;
     import org.mineap.nndd.util.ThumbInfoAnalyzer;
@@ -976,6 +977,7 @@ package org.mineap.nndd.player {
 
             var self: PlayerController = this;
             var downloader: DmsHlsDownloader = new DmsHlsDownloader();
+            downloader.ffmpeg = FfmpegUtil.selectedFfmpeg;
             _dmsStreamDownloader = downloader;
             downloader.logCallback = function(msg: String): void {
                 LogManager.instance.addLog(msg);
