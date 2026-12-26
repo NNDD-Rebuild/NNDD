@@ -1,5 +1,4 @@
 package org.mineap.nndd {
-    import flash.display.DisplayObject;
     import flash.errors.IOError;
     import flash.events.ErrorEvent;
     import flash.events.Event;
@@ -20,7 +19,6 @@ package org.mineap.nndd {
     import flash.utils.getTimer;
 
     import mx.controls.Alert;
-    import mx.core.FlexGlobals;
     import mx.events.CloseEvent;
 
     import org.mineap.nicovideo4as.CommentLoader;
@@ -50,7 +48,6 @@ package org.mineap.nndd {
     import org.mineap.nndd.model.NNDDVideo;
     import org.mineap.nndd.player.comment.Command;
     import org.mineap.nndd.server.RequestType;
-    import org.mineap.nndd.util.FfmpegInstaller;
     import org.mineap.nndd.util.PathMaker;
     import org.mineap.nndd.util.ThumbInfoAnalyzer;
     import org.mineap.util.config.ConfigManager;
@@ -93,7 +90,6 @@ package org.mineap.nndd {
         public var _dmsAccess: ApiDmsAccess;
         public var _dmsResultAnalyzer: DmsResultAnalyzer;
         private var _dmsHlsDownloader: DmsHlsDownloader;
-        private var _isClosed: Boolean = false;
         private var _dmsDownloaded: Boolean = false;
 
         private var _dmcHeartBeatTimer: Timer = null;
@@ -1624,7 +1620,7 @@ package org.mineap.nndd {
                 dispatchEvent(new Event(DOWNLOAD_PROCESS_COMPLETE));
                 close(false, false);
             } else {
-                // ダウンロードモード: 全セグメントDL → ffmpeg mux
+                // ダウンロードモード: セグメントを取得しながら 1 本の MP4 にまとめる
                 _dmsHlsDownloader = new DmsHlsDownloader();
                 _dmsHlsDownloader.logCallback = function(msg: String): void {
                     LogManager.instance.addLog(msg);
@@ -1632,19 +1628,9 @@ package org.mineap.nndd {
                 _dmsHlsDownloader.addEventListener(DmsHlsDownloader.COMPLETE, onDmsHlsComplete);
                 _dmsHlsDownloader.addEventListener(DmsHlsDownloader.PROGRESS, onDmsHlsProgress);
                 _dmsHlsDownloader.addEventListener(DmsHlsDownloader.ERROR,    onDmsHlsError);
-                FfmpegInstaller.ensure(FlexGlobals.topLevelApplication as DisplayObject, function(isFound: Boolean): void {
-                    // 確認画面を出している間にダウンロードがキャンセルされた場合は何もしない
-                    if (_isClosed) {
-                        return;
-                    }
-                    if (!isFound) {
-                        onDmsHlsError(new ErrorEvent(DmsHlsDownloader.ERROR, false, false, "ffmpegが見つかりません。"));
-                        return;
-                    }
-                    LogManager.instance.addLog("DmsHlsDownloader.startDownload 呼び出し");
-                    _dmsHlsDownloader.startDownload(masterUrl, _saveDir,
-                        HtmlUtil.convertSpecialCharacterNotIncludedString(_saveVideoName));
-                }, false);
+                LogManager.instance.addLog("DmsHlsDownloader.startDownload 呼び出し");
+                _dmsHlsDownloader.startDownload(masterUrl, _saveDir,
+                    HtmlUtil.convertSpecialCharacterNotIncludedString(_saveVideoName));
             }
         }
 
@@ -2350,7 +2336,6 @@ package org.mineap.nndd {
          *
          */
         public function close(isCancel: Boolean, isError: Boolean, event: ErrorEvent = null): void {
-            this._isClosed = true;
 
             if (isCancel == false && isError == false) {
                 var nnddVideo: NNDDVideo = LibraryManagerBuilder.instance.libraryManager.remove(this._threadId, true);
@@ -2398,6 +2383,9 @@ package org.mineap.nndd {
             }
 
             //終了処理
+            if (this._dmsHlsDownloader != null) {
+                this._dmsHlsDownloader.cancel();
+            }
             try {
                 this._login.close();
                 trace(this._login + " is closed.");

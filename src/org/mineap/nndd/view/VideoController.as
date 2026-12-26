@@ -68,7 +68,7 @@ public function init(
         timer.start();
     }
 
-    // ffmpeg再生時のトラッククリックseekを拾うため、スライダの押下状態を監視する
+    // DMS再生時のトラッククリックseekを拾うため、スライダの押下状態を監視する
     if (slider_timeline != null) {
         slider_timeline.addEventListener(MouseEvent.MOUSE_DOWN, onSliderMouseDown);
         // トラッククリックを即座にクリック位置へ移動させ、単一CHANGEにする

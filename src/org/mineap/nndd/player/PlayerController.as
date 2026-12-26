@@ -72,7 +72,6 @@ package org.mineap.nndd.player {
     import org.mineap.nndd.util.DateUtil;
     import org.mineap.nndd.util.LibraryUtil;
     import org.mineap.nndd.util.NumberUtil;
-    import org.mineap.nndd.util.FfmpegInstaller;
     import org.mineap.nndd.util.PathMaker;
     import org.mineap.nndd.util.RelationTypeUtil;
     import org.mineap.nndd.util.ThumbInfoAnalyzer;
@@ -171,15 +170,15 @@ package org.mineap.nndd.player {
         private var isHLS: Boolean = false;
 
         private var _dmsStreamDownloader: DmsHlsDownloader = null;
-        private var _ffmpegSeekBaseSec: Number = 0;
-        // DMS ffmpeg変換をファイルに書き出し、OSMFの通常再生パスでプログレッシブ再生する。
+        private var _dmsSeekBaseSec: Number = 0;
+        // DMSの動画を1本のMP4としてファイルに書き出し、OSMFの通常再生パスでプログレッシブ再生する。
         // NetStream.appendBytes(Data Generation Mode)はAIR 32.0環境で描画されず不採用。
-        private var _isDmsFfmpegPlaying: Boolean = false;
-        private var _ffmpegTempFile: File = null;
-        private var _ffmpegVideoTitle: String = null;
-        private var _ffmpegComments: Comments = null;
-        private var _suppressFfmpegStop: Boolean = false;
-        private var _ffmpegInitialPlaybackStarted: Boolean = false;
+        private var _isDmsPlaying: Boolean = false;
+        private var _dmsTempFile: File = null;
+        private var _dmsVideoTitle: String = null;
+        private var _dmsComments: Comments = null;
+        private var _suppressDmsStop: Boolean = false;
+        private var _dmsInitialPlaybackStarted: Boolean = false;
 
         private var renewDownloadManager: RenewDownloadManager;
         private var nnddDownloaderForStreaming: NNDDDownloader;
@@ -304,10 +303,10 @@ package org.mineap.nndd.player {
         public function destructor(): void {
 
             isMovieClipStopping = false;
-            // _beginFfmpegFilePlayback()がinit()を呼ぶ際、init()内のdestructor()呼び出しで
-            // 起動直後のffmpegプロセスを自ら停止してしまわないよう抑制する
-            if (!_suppressFfmpegStop) {
-                stopFfmpegStream();
+            // _beginDmsPlayback()がinit()を呼ぶ際、init()内のdestructor()呼び出しで
+            // 再生を始めるDMSの動画を自ら停止してしまわないよう抑制する
+            if (!_suppressDmsStop) {
+                stopDmsStream();
             }
 
             if (this.movieEndTimer != null) {
@@ -946,26 +945,22 @@ package org.mineap.nndd.player {
          * DMS(domand)のHLSストリームをDmsHlsDownloaderで一時MP4にダウンロードし、
          * 完了後にローカルMP4としてOSMFの通常再生パスで再生する。
          *
-         * ffmpegのHLSデマクサに直接URLを食わせる方式(-i http://proxy/...)では、
-         * 生成MP4のstart_timeが非0になり(例: video=2.1s, audio=0.7s)、FlashのMP4
-         * デマクサがこれを扱えず「即再生終了」と誤判定してリピートループに陥る。
-         * ダウンロード実装と同じ「セグメント個別取得→ローカルm3u8→ffmpegで
-         * AES復号+mux」の生成経路ならstart_time=0の正常なMP4になる。
+         * セグメントを順に復号して1本のMP4にまとめる処理は、動画のダウンロードと共通(DmsHlsDownloader)。
          */
-        private function _playWithFfmpegStream(masterUrl: String, videoTitle: String, comments: Comments): void {
+        private function _playDmsStream(masterUrl: String, videoTitle: String, comments: Comments): void {
             LogManager.instance.addLog("DMS stream: ストリーミング用ダウンロード開始");
-            stopFfmpegStream();
+            stopDmsStream();
 
             if (videoPlayer != null) {
                 videoPlayer.label_downloadStatus.text = "バッファ中...";
             }
 
             this.isPlayListingPlay = false;
-            _ffmpegVideoTitle = videoTitle;
-            _ffmpegComments = comments;
-            _ffmpegInitialPlaybackStarted = false;
-            _isDmsFfmpegPlaying = true;
-            _ffmpegSeekBaseSec = 0;
+            _dmsVideoTitle = videoTitle;
+            _dmsComments = comments;
+            _dmsInitialPlaybackStarted = false;
+            _isDmsPlaying = true;
+            _dmsSeekBaseSec = 0;
 
             // 過去のストリーミング用一時ファイルを掃除 (使用中などで削除できないものはスキップ)
             var tempDir: File = File.documentsDirectory.resolvePath("NNDD/system/temp");
@@ -994,9 +989,9 @@ package org.mineap.nndd.player {
             });
             downloader.addEventListener(DmsHlsDownloader.COMPLETE, function(e: Event): void {
                 // stop済み・別の再生開始後に完了が届いた場合は何もしない
-                if (self._dmsStreamDownloader != downloader || !self._isDmsFfmpegPlaying) return;
-                self._ffmpegTempFile = new File(downloader.outputPath);
-                self._beginFfmpegFilePlayback();
+                if (self._dmsStreamDownloader != downloader || !self._isDmsPlaying) return;
+                self._dmsTempFile = new File(downloader.outputPath);
+                self._beginDmsPlayback();
             });
             downloader.addEventListener(DmsHlsDownloader.ERROR, function(e: ErrorEvent): void {
                 if (self._dmsStreamDownloader != downloader) return;
@@ -1006,63 +1001,55 @@ package org.mineap.nndd.player {
                 }
             });
 
-            // マイリスト一覧は動画の準備を待たずに取得する(ffmpeg が無くてもマイリストに追加できるように)
+            // マイリスト一覧は動画の準備を待たずに取得する
             if (Login.canAuthenticate(UserManager.instance.user, UserManager.instance.password)) {
                 myListGroupUpdate(PathMaker.getVideoID(videoTitle));
             }
 
-            FfmpegInstaller.ensure(videoPlayer, function(isFound: Boolean): void {
-                // 確認画面を出している間に停止・別の再生が始まった場合は何もしない
-                if (self._dmsStreamDownloader != downloader) return;
-                if (!isFound) {
-                    LogManager.instance.addLog("DMS stream: ffmpegが無いため再生できません");
-                    videoPlayer.label_downloadStatus.text = "ffmpegが無いため再生できません";
-                    return;
-                }
-                downloader.startDownload(masterUrl, tempDir, "dms_stream_" + (new Date()).time);
-            }, true);
+            downloader.startDownload(masterUrl, tempDir, "dms_stream_" + (new Date()).time);
         }
 
         // File.urlはパスをURLエンコードする(スペース→%20)が、NNDDの通常のダウンロード済み動画パスは
         // 未エンコードのfile:///を使っているため、通常動画と同じ未エンコード形式を使う
-        private function _ffmpegFileUrl(): String {
-            return "file:///" + _ffmpegTempFile.nativePath.replace(/\\/g, "/");
+        private function _dmsFileUrl(): String {
+            return "file:///" + _dmsTempFile.nativePath.replace(/\\/g, "/");
         }
 
-        private function _beginFfmpegFilePlayback(): void {
-            var fileUrl: String = _ffmpegFileUrl();
-            LogManager.instance.addLog("DMS stream: バッファ確保完了、再生開始 size=" + _ffmpegTempFile.size + " url=" + fileUrl);
+        private function _beginDmsPlayback(): void {
+            var fileUrl: String = _dmsFileUrl();
+            LogManager.instance.addLog("DMS stream: バッファ確保完了、再生開始 size=" + _dmsTempFile.size + " url=" + fileUrl);
             this.isPlayListingPlay = false;
-            _suppressFfmpegStop = true;
+            _suppressDmsStop = true;
             this.init(
                 fileUrl,
                 WINDOW_TYPE_FLV,
-                _ffmpegComments,
+                _dmsComments,
                 libraryManager.tempDir.url + "/nndd[ThumbInfo].xml",
                 true,
                 false, // 完全なローカルMP4なのでストリーミング扱いにしない (seek等は通常経路)
-                _ffmpegVideoTitle,
+                _dmsVideoTitle,
                 false,
-                _ffmpegVideoTitle
+                _dmsVideoTitle
             );
-            _suppressFfmpegStop = false;
-            _ffmpegInitialPlaybackStarted = true;
+            _suppressDmsStop = false;
+            _dmsInitialPlaybackStarted = true;
         }
 
-        public function isFfmpegPlaying(): Boolean {
-            return _isDmsFfmpegPlaying;
+        public function isDmsPlaying(): Boolean {
+            return _isDmsPlaying;
         }
 
-        public function stopFfmpegStream(): void {
-            _isDmsFfmpegPlaying = false;
-            // ダウンロード進行中に停止された場合、DmsHlsDownloaderに中断APIが無いため
-            // 参照を切り離してCOMPLETE/ERRORイベントを無視させる
-            _dmsStreamDownloader = null;
+        public function stopDmsStream(): void {
+            _isDmsPlaying = false;
+            if (_dmsStreamDownloader != null) {
+                _dmsStreamDownloader.cancel();
+                _dmsStreamDownloader = null;
+            }
             // 一時ファイルはここでは削除しない。
             // 再生完了→stop→リピート(ローカル)で同じファイルを再度開くため、
             // 削除すると「ファイルが存在しません」で再生できなくなる。
-            // 掃除は次回の_playWithFfmpegStream実行時に行う。
-            _ffmpegTempFile = null;
+            // 掃除は次回の_playDmsStream実行時に行う。
+            _dmsTempFile = null;
         }
 
         /**
@@ -2211,8 +2198,8 @@ package org.mineap.nndd.player {
             videoDisplay.addEventListener(TimeEvent.DURATION_CHANGE, durationChangeEventHandler);
             videoDisplay.addEventListener(TimeEvent.COMPLETE, videoDisplayCompleteHandler);
             videoDisplay.addEventListener(MediaErrorEvent.MEDIA_ERROR, function(e: MediaErrorEvent): void {
-                if (_isDmsFfmpegPlaying) {
-                    LogManager.instance.addLog("DMS ffmpeg: MediaErrorEvent detail=" + e.error.detail + " errorID=" + e.error.errorID + " message=" + e.error.message);
+                if (_isDmsPlaying) {
+                    LogManager.instance.addLog("DMS stream: MediaErrorEvent detail=" + e.error.detail + " errorID=" + e.error.errorID + " message=" + e.error.message);
                 }
             });
         }
@@ -2240,8 +2227,8 @@ package org.mineap.nndd.player {
          *
          */
         private function durationChangeEventHandler(event: TimeEvent): void {
-            if (_isDmsFfmpegPlaying) {
-                LogManager.instance.addLog("DMS ffmpeg: durationChange time=" + event.time + " videoDisplay.duration=" + videoDisplay.duration);
+            if (_isDmsPlaying) {
+                LogManager.instance.addLog("DMS stream: durationChange time=" + event.time + " videoDisplay.duration=" + videoDisplay.duration);
             }
 //			if(videoInfoView.isResizePlayerEachPlay){
 //				resizePlayerJustVideoSize(videoPlayer.nowRatio);
@@ -2341,8 +2328,8 @@ package org.mineap.nndd.player {
          *
          */
         private function streamingProgressHandler(event: TimerEvent): void {
-            // ffmpeg再生時はストリーミング進捗が無意味なので非表示
-            if (_isDmsFfmpegPlaying) {
+            // DMS再生時はストリーミング進捗が無意味なので非表示
+            if (_isDmsPlaying) {
                 if (streamingProgressTimer !== null) {
                     streamingProgressTimer.stop();
                 }
@@ -2438,9 +2425,9 @@ package org.mineap.nndd.player {
                 var allSec: String = "00", allMin: String = "0";
                 var nowSec: String = "00", nowMin: String = "0";
 
-                // DMS ffmpeg再生はseek位置からの部分ファイルを都度生成するため、
-                // コメント同期には元動画上の絶対位置(_ffmpegSeekBaseSecからのオフセット)を使う
-                this.commentTimerVpos = (event.time + (_isDmsFfmpegPlaying ? _ffmpegSeekBaseSec : 0)) * 1000;
+                // DMS再生はseek位置からの部分ファイルを都度生成するため、
+                // コメント同期には元動画上の絶対位置(_dmsSeekBaseSecからのオフセット)を使う
+                this.commentTimerVpos = (event.time + (_isDmsPlaying ? _dmsSeekBaseSec : 0)) * 1000;
 
                 nowSec = String(int(this.videoDisplay.currentTime % 60));
                 nowMin = String(int(this.videoDisplay.currentTime / 60));
@@ -2488,8 +2475,8 @@ package org.mineap.nndd.player {
          *
          */
         private function videoDisplayCompleteHandler(evt: TimeEvent = null): void {
-            if (_isDmsFfmpegPlaying) {
-                LogManager.instance.addLog("DMS ffmpeg: videoDisplayCompleteHandler currentTime=" + videoDisplay.currentTime + " duration=" + videoDisplay.duration);
+            if (_isDmsPlaying) {
+                LogManager.instance.addLog("DMS stream: videoDisplayCompleteHandler currentTime=" + videoDisplay.currentTime + " duration=" + videoDisplay.duration);
             }
 
             if (movieEndTimer != null) {
@@ -4496,7 +4483,7 @@ package org.mineap.nndd.player {
                     if (this.isHLS) {
                         if (url.match(new RegExp("https?://delivery\\.domand\\.nicovideo\\.jp")) != null) {
                             // DMS HLS → DmsHlsDownloaderで一時MP4化してローカル再生
-                            _playWithFfmpegStream(url, videoTitle, comments);
+                            _playDmsStream(url, videoTitle, comments);
                         } else {
                             // 旧 DMC HLS → Flashls
                             this.isPlayListingPlay = false;
