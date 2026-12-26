@@ -19,7 +19,9 @@ package org.mineap.nndd.player {
     import flash.geom.Rectangle;
     import flash.media.SoundMixer;
     import flash.media.SoundTransform;
+    import flash.net.ServerSocket;
     import flash.net.URLRequest;
+    import flash.utils.ByteArray;
     import flash.utils.Timer;
 
     import mx.collections.ArrayCollection;
@@ -172,14 +174,29 @@ package org.mineap.nndd.player {
 
         private var _dmsStreamDownloader: DmsHlsDownloader = null;
         private var _dmsSeekBaseSec: Number = 0;
-        // DMSの動画を1本のMP4としてファイルに書き出し、OSMFの通常再生パスでプログレッシブ再生する。
+        // DMSの動画は、取得しながらFLVに変換し、ある程度たまったところでローカルのHTTPサーバー経由で再生を始める。
+        // 途中で始められないとき(取得が再生より遅い、FLVにできない、ffmpegを使う設定)は、
+        // 1本のMP4としてファイルに書き出し終えてから再生する。
         // NetStream.appendBytes(Data Generation Mode)はAIR 32.0環境で描画されず不採用。
         private var _isDmsPlaying: Boolean = false;
         private var _dmsTempFile: File = null;
         private var _dmsVideoTitle: String = null;
         private var _dmsComments: Comments = null;
         private var _suppressDmsStop: Boolean = false;
-        private var _dmsInitialPlaybackStarted: Boolean = false;
+
+        /** 再生を始めるまでにためておく長さ(秒) */
+        private static const DMS_START_SECONDS: Number = 10;
+        /** 取得の途中で、取得済みの範囲の終わりから、この長さ(秒)まではシークさせない */
+        private static const DMS_SEEK_MARGIN_SECONDS: Number = 5;
+
+        private var _dmsLocalServer: LocalVideoServer = null;
+        /** ローカルのHTTPサーバー経由で再生しているかどうか */
+        private var _isDmsProgressive: Boolean = false;
+        private var _dmsStartTime: Number = 0;
+        private var _dmsLoadedSeconds: Number = 0;
+        private var _dmsDuration: Number = 0;
+        /** 取得が終わるのを待っているシーク先(秒)。無ければ負の値 */
+        private var _dmsPendingSeek: Number = -1;
 
         private var renewDownloadManager: RenewDownloadManager;
         private var nnddDownloaderForStreaming: NNDDDownloader;
@@ -959,7 +976,6 @@ package org.mineap.nndd.player {
             this.isPlayListingPlay = false;
             _dmsVideoTitle = videoTitle;
             _dmsComments = comments;
-            _dmsInitialPlaybackStarted = false;
             _isDmsPlaying = true;
             _dmsSeekBaseSec = 0;
 
@@ -982,8 +998,18 @@ package org.mineap.nndd.player {
             downloader.logCallback = function(msg: String): void {
                 LogManager.instance.addLog(msg);
             };
+            _startDmsLocalServer(downloader);
             downloader.addEventListener(DmsHlsDownloader.PROGRESS, function(e: ProgressEvent): void {
                 if (self._dmsStreamDownloader != downloader) return;
+                if (_isDmsProgressive) {
+                    _seekToDmsPending();
+                    return;
+                }
+                if (_canStartDmsProgressive()) {
+                    _beginDmsProgressivePlayback();
+                    downloader.discardMp4();
+                    return;
+                }
                 if (videoPlayer != null && e.bytesTotal > 0) {
                     videoPlayer.label_downloadStatus.text =
                         "バッファ中... " + int(e.bytesLoaded + 1) + "/" + int(e.bytesTotal);
@@ -992,6 +1018,14 @@ package org.mineap.nndd.player {
             downloader.addEventListener(DmsHlsDownloader.COMPLETE, function(e: Event): void {
                 // stop済み・別の再生開始後に完了が届いた場合は何もしない
                 if (self._dmsStreamDownloader != downloader || !self._isDmsPlaying) return;
+                if (_isDmsProgressive) {
+                    LogManager.instance.addLog("DMS stream: 取得完了");
+                    _dmsLoadedSeconds = _dmsDuration;
+                    _dmsLocalServer.end();
+                    _seekToDmsPending();
+                    return;
+                }
+                _closeDmsLocalServer();
                 self._dmsTempFile = new File(downloader.outputPath);
                 self._beginDmsPlayback();
             });
@@ -1009,6 +1043,79 @@ package org.mineap.nndd.player {
             }
 
             downloader.startDownload(masterUrl, tempDir, "dms_stream_" + (new Date()).time);
+        }
+
+        /** 取得の途中で再生を始める準備をする。使えない環境では何もせず、最後まで取得してから再生する */
+        private function _startDmsLocalServer(downloader: DmsHlsDownloader): void {
+            if (downloader.ffmpeg != null || !ServerSocket.isSupported) {
+                return;
+            }
+            try {
+                _dmsLocalServer = new LocalVideoServer();
+            } catch (error: Error) {
+                LogManager.instance.addLog("DMS stream: ローカルサーバーを開始できません: " + error);
+                return;
+            }
+            _dmsStartTime = (new Date()).time;
+            downloader.flvCallback = function(data: ByteArray, seconds: Number, duration: Number): void {
+                _dmsLoadedSeconds = seconds;
+                _dmsDuration = duration;
+                _dmsLocalServer.write(data);
+            };
+        }
+
+        /** ある程度たまっていて、残りの取得が再生に追いつかれない見込みなら true */
+        private function _canStartDmsProgressive(): Boolean {
+            if (_dmsLocalServer == null || !_dmsLocalServer.isReady || _dmsLoadedSeconds < DMS_START_SECONDS) {
+                return false;
+            }
+            var elapsed: Number = ((new Date()).time - _dmsStartTime) / 1000;
+            var remaining: Number = (_dmsDuration - _dmsLoadedSeconds) * elapsed / _dmsLoadedSeconds;
+            return remaining < _dmsDuration * 0.8;
+        }
+
+        private function _beginDmsProgressivePlayback(): void {
+            LogManager.instance.addLog(
+                "DMS stream: 取得の途中で再生開始 " + int(_dmsLoadedSeconds) + "/" + int(_dmsDuration) + "秒"
+            );
+            this.isPlayListingPlay = false;
+            _isDmsProgressive = true;
+            _suppressDmsStop = true;
+            this.init(
+                _dmsLocalServer.videoUrl,
+                WINDOW_TYPE_FLV,
+                _dmsComments,
+                libraryManager.tempDir.url + "/nndd[ThumbInfo].xml",
+                true,
+                true,
+                _dmsVideoTitle,
+                false,
+                _dmsVideoTitle
+            );
+            _suppressDmsStop = false;
+            // ローカルサーバーの動画は1回しか取得できない。停止した後の再生では、動画ページから取得し直す
+            this.source = "http://www.nicovideo.jp/watch/" + PathMaker.getVideoID(_dmsVideoTitle);
+            videoInfoView.videoServerUrl = "https://delivery.domand.nicovideo.jp";
+        }
+
+        /** 待っているシーク先まで取得できていれば、そこへ移動する */
+        private function _seekToDmsPending(): void {
+            if (_dmsPendingSeek >= 0 && _canSeekDms(_dmsPendingSeek)) {
+                this.lastSeekTime = 0;
+                this.seek(_dmsPendingSeek);
+            }
+        }
+
+        private function _canSeekDms(seekTime: Number): Boolean {
+            return !_isDmsProgressive || _dmsLoadedSeconds >= _dmsDuration ||
+                   seekTime <= _dmsLoadedSeconds - DMS_SEEK_MARGIN_SECONDS;
+        }
+
+        private function _closeDmsLocalServer(): void {
+            if (_dmsLocalServer != null) {
+                _dmsLocalServer.close();
+                _dmsLocalServer = null;
+            }
         }
 
         // File.urlはパスをURLエンコードする(スペース→%20)が、NNDDの通常のダウンロード済み動画パスは
@@ -1034,7 +1141,6 @@ package org.mineap.nndd.player {
                 _dmsVideoTitle
             );
             _suppressDmsStop = false;
-            _dmsInitialPlaybackStarted = true;
         }
 
         public function isDmsPlaying(): Boolean {
@@ -1047,6 +1153,11 @@ package org.mineap.nndd.player {
                 _dmsStreamDownloader.cancel();
                 _dmsStreamDownloader = null;
             }
+            _closeDmsLocalServer();
+            _isDmsProgressive = false;
+            _dmsLoadedSeconds = 0;
+            _dmsDuration = 0;
+            _dmsPendingSeek = -1;
             // 一時ファイルはここでは削除しない。
             // 再生完了→stop→リピート(ローカル)で同じファイルを再度開くため、
             // 削除すると「ファイルが存在しません」で再生できなくなる。
@@ -2330,7 +2441,16 @@ package org.mineap.nndd.player {
          *
          */
         private function streamingProgressHandler(event: TimerEvent): void {
-            // DMS再生時はストリーミング進捗が無意味なので非表示
+            if (_isDmsProgressive) {
+                var percent: int = (_dmsDuration > 0) ? Math.min(100, _dmsLoadedSeconds * 100 / _dmsDuration) : 0;
+                this.videoPlayer.label_playSourceStatus.text = "Streaming:" + percent + "%";
+                if (percent >= 100 && streamingProgressTimer !== null) {
+                    videoPlayer.videoController.resetStatusAlpha();
+                    streamingProgressTimer.stop();
+                }
+                return;
+            }
+            // 最後まで取得してからのDMS再生ではストリーミング進捗が無意味なので非表示
             if (_isDmsPlaying) {
                 if (streamingProgressTimer !== null) {
                     streamingProgressTimer.stop();
@@ -2734,7 +2854,10 @@ package org.mineap.nndd.player {
                     videoInfoView.currentWindowSize = "-";
                 }
 
-                videoInfoView.videoSize = formatter.format((videoDisplay.bytesTotal / (1024 * 1024))) + " MB";
+                // 取得の途中で大きさが分からないときは、uintの最大値になっている
+                videoInfoView.videoSize = (videoDisplay.bytesTotal < uint.MAX_VALUE)
+                    ? formatter.format((videoDisplay.bytesTotal / (1024 * 1024))) + " MB"
+                    : "-";
             } else if (loader != null) {
                 if (loader.contentLoaderInfo != null) {
                     videoInfoView.format = loader.contentLoaderInfo.width + " × " + loader.contentLoaderInfo.height;
@@ -3095,6 +3218,16 @@ package org.mineap.nndd.player {
                     if ((videoDisplay != null && videoDisplay.initialized && videoDisplay.duration > 0) ||
                         (swfLoader != null && swfLoader.initialized)) {
 
+                        if (!_canSeekDms(seekTime)) {
+                            // まだ取得していない位置。今の再生を続けて、取得できたら移動する
+                            _dmsPendingSeek = seekTime;
+                            videoPlayer.label_downloadStatus.text = "シーク先を取得しています...";
+                            return;
+                        }
+                        if (_dmsPendingSeek >= 0) {
+                            _dmsPendingSeek = -1;
+                            videoPlayer.label_downloadStatus.text = "";
+                        }
 
                         trace("seekStart:" + seekTime);
                         this.commentTimer.stop();
