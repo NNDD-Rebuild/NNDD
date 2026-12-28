@@ -3730,10 +3730,14 @@ private function rankingRenewButtonClicked(): void {
                             (event.currentTarget as RankingLoader).data
                         );
                     } else {
-                        rankingProvider = rankingListBuilder.getRankingArrayCollection(
-                            new XML((event.currentTarget as RankingLoader).data),
-                            rankingPageIndex
-                        );
+                        try {
+                            rankingProvider = rankingListBuilder.getNewArrivalArrayCollectionFromHtml(
+                                (event.currentTarget as RankingLoader).data
+                            );
+                        } catch (error: Error) {
+                            logManager.addLog("新着動画の取得に失敗:" + error + "\n" + error.getStackTrace());
+                            Alert.show("新着動画の取得に失敗\n" + error.message, Message.M_ERROR);
+                        }
                     }
 
                     if (period !== NicoRankingUrl.NEW_ARRIVAL && categoryListProvider.length == 0) {
@@ -7740,8 +7744,7 @@ public function showMyListOnNico(event: Event): void {
     } else if (id.indexOf("community") != -1) {
         id = MyListUtil.getCommunityId(id);
         if (id != null) {
-            navigateToURL(new URLRequest("https://com.nicovideo.jp/video/" + id));
-            logManager.addLog("コミュニティをブラウザで表示:" + "https://com.nicovideo.jp/video/" + id);
+            Alert.show(NNDDMyListLoader.COMMUNITY_CLOSED_MESSAGE, Message.M_ERROR);
         }
     } else if (id.indexOf("user") != -1) {
         id = MyListUtil.getUserUploadVideoListId(id);
@@ -8243,7 +8246,7 @@ protected function addPlayListContextMenuItemClicked(event: ContextMenuEvent): v
             if (column_path != null) {
                 path = object[column_path];
             } else {
-                path = "http://www.nicovide.jp/watch/" + path;
+                path = "http://www.nicovideo.jp/watch/" + path;
             }
 
             videos.push(new NNDDVideo(path, videoName));

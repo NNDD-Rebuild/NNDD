@@ -51,6 +51,17 @@ package org.mineap.nndd.view {
             }
         }
 
+        /**
+         * 一覧の行に使われたとき、行の内容に合わせて画像を切り替えます。
+         *
+         * Image は source が一度でも直接設定されると、それ以降は data が変わっても画像を切り替えません。
+         * このクラスはURLを調べ終わってから source を設定するため、行が使い回されると前の画像が残ってしまいます。
+         */
+        override public function set data(value: Object): void {
+            super.data = value;
+            source = listData != null ? listData.label : value;
+        }
+
         // クロージャの中では super を使えないため、関数に分ける
         private function setImageSource(value: Object): void {
             super.source = value;

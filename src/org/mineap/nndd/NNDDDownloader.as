@@ -29,8 +29,6 @@ package org.mineap.nndd {
     import org.mineap.nicovideo4as.analyzer.DmcResultAnalyzer;
     import org.mineap.nicovideo4as.analyzer.GetFlvResultAnalyzer;
     import org.mineap.nicovideo4as.analyzer.GetWaybackkeyResultAnalyzer;
-    import org.mineap.nicovideo4as.analyzer.WatchDataAnalyzer;
-    import org.mineap.nicovideo4as.analyzer.WatchDataAnalyzerGetFlvAdapter;
     import org.mineap.nicovideo4as.api.ApiGetBgmAccess;
     import org.mineap.nicovideo4as.loader.ThumbImgLoader;
     import org.mineap.nicovideo4as.loader.ThumbInfoLoader;
@@ -38,7 +36,6 @@ package org.mineap.nndd {
     import org.mineap.nicovideo4as.loader.api.ApiDmcAccess;
     import org.mineap.nicovideo4as.loader.api.ApiDmsAccess;
     import org.mineap.nicovideo4as.video.DmsHlsDownloader;
-    import org.mineap.nicovideo4as.loader.api.ApiGetFlvAccess;
     import org.mineap.nicovideo4as.loader.api.ApiGetWaybackkeyAccess;
     import org.mineap.nicovideo4as.model.NgUp;
     import org.mineap.nicovideo4as.model.VideoType;
@@ -73,7 +70,6 @@ package org.mineap.nndd {
     public class NNDDDownloader extends EventDispatcher {
         private var _login: Login;
         private var _watchVideo: WatchVideoPage;
-        private var _getflvAccess: ApiGetFlvAccess;
         private var _getWaybackkeyAccess: ApiGetWaybackkeyAccess;
         private var _commentLoader: CommentLoader;
         private var _ownerCommentLoader: CommentLoader;
@@ -124,6 +120,8 @@ package org.mineap.nndd {
 
         private var _isVideoNotDownload: Boolean = false;
         private var _isCommentOnlyDownload: Boolean = false;
+        /** 動画以外 (コメント・サムネイルなど) だけを取得するか */
+        private var _isOtherVideoDownload: Boolean = false;
         private var _watchVideoOnly: Boolean = false;
         private var _isAppendComment: Boolean = false;
         private var _useOldType: Boolean = false;
@@ -474,6 +472,7 @@ package org.mineap.nndd {
             this._isCommentOnlyDownload = false;
             this._isVideoNotDownload = true;
             this._when = when;
+            this._isOtherVideoDownload = true;
 
             this.requestDownload(
                 user,
@@ -939,76 +938,20 @@ package org.mineap.nndd {
          *
          */
         private function getFlvAccess(): void {
-            if (_watchVideo != null && _watchVideo.isDms) {
-                // DMS (新配信): getFlv API は廃止。空の analyzer でコメント取得へ進む。
+            // getflv API は廃止された。配信情報は視聴ページの情報 (DMS) から取る。
+            if (this._watchVideo.isDms || this._isCommentOnlyDownload || this._isOtherVideoDownload) {
+                // コメントは配信情報がない動画 (会員限定など) でも取得できる。空の analyzer でコメント取得へ進む。
                 _flvResultAnalyzer = new GetFlvResultAnalyzer();
                 getWaybackkeyAccess();
                 return;
             }
 
-            this._getflvAccess = new ApiGetFlvAccess();
-            //APIアクセス開始
-            this._getflvAccess.addEventListener(IOErrorEvent.IO_ERROR, function (event: ErrorEvent): void {
-                (event.target as URLLoader).close();
-                LogManager.instance.addLog(GETFLV_API_ACCESS_FAIL + ":" + _videoId + ":" + event + ":" + event.target +
-                                           ":" + event.text);
-                trace(GETFLV_API_ACCESS_FAIL + ":" + event + ":" + event.target + ":" + event.text);
-                dispatchEvent(new IOErrorEvent(GETFLV_API_ACCESS_FAIL, false, false, event.text));
-                close(true, true, event);
-            });
-            this._getflvAccess.addEventListener(
-                HTTPStatusEvent.HTTP_RESPONSE_STATUS,
-                function (event: HTTPStatusEvent): void {
-                    trace(event);
-                    LogManager.instance.addLog("\t\t" + HTTPStatusEvent.HTTP_RESPONSE_STATUS + ":" + event);
-                }
-            );
-            this._getflvAccess.addEventListener(Event.COMPLETE, getFlvAccessSuccess);
+            var message: String = "動画の配信情報がありません。会員限定・有料などで、視聴できない動画の可能性があります。";
+            LogManager.instance.addLog(GETFLV_API_ACCESS_FAIL + ":" + this._videoId + ":" + message);
+            var failEvent: IOErrorEvent = new IOErrorEvent(GETFLV_API_ACCESS_FAIL, false, false, message);
+            dispatchEvent(failEvent);
+            close(true, true, failEvent);
 
-            trace(GETFLV_API_ACCESS_START + ":" + this._threadId + "(" + this._videoId + ")");
-            LogManager.instance.addLog(GETFLV_API_ACCESS_START + ":" + this._threadId + "(" + this._videoId + ")");
-            dispatchEvent(new Event(GETFLV_API_ACCESS_START));
-
-            this._getflvAccess.getAPIResult(this._threadId);
-
-        }
-
-        /**
-         * getflvへのアクセスに成功した場合に呼ばれます。
-         *
-         * @param event
-         *
-         */
-        private function getFlvAccessSuccess(event: Event): void {
-
-            //APIアクセス成功(アクセスは閉じない)
-            this._flvResultAnalyzer = new GetFlvResultAnalyzer();
-
-            if (this._watchVideo.isFlash) {
-                this._flvResultAnalyzer.analyze(this._watchVideo.jsonData.flashvars.flvInfo || "");
-            } else {
-                this._flvResultAnalyzer.analyze(this._getflvAccess.data);
-            }
-
-            this._threadId = this._flvResultAnalyzer.threadId;
-            this._fmsToken = this._flvResultAnalyzer.fmsToken;
-
-            if (this._flvResultAnalyzer.url == null) {
-                var watchDataAnalyzer = new WatchDataAnalyzer();
-                var watchWrapper = new WatchDataAnalyzerGetFlvAdapter();
-
-                watchDataAnalyzer.analyze(this._watchVideo);
-                watchWrapper.wrap(watchDataAnalyzer);
-                this._flvResultAnalyzer = watchWrapper;
-            }
-
-            trace(GETFLV_API_ACCESS_SUCCESS + ":" + event);
-            LogManager.instance.addLog(
-                "\t" + GETFLV_API_ACCESS_SUCCESS + ":" + this._videoId + ":" + this._nicoVideoName
-            );
-            dispatchEvent(new Event(GETFLV_API_ACCESS_SUCCESS));
-
-            getWaybackkeyAccess();
         }
 
         /**
@@ -1168,6 +1111,24 @@ package org.mineap.nndd {
             //通常コメントの取得完了を通知
             loader.close();
             this._commentLoader.close();
+
+            var commentXml: XML = loader.xml;
+            if (commentXml == null) {
+                var failMessage: String = "コメントを取得できませんでした。";
+                LogManager.instance.addLog(COMMENT_GET_FAIL + ":" + this._videoId + ":" + failMessage);
+                if (this._isCommentOnlyDownload || this._isOtherVideoDownload) {
+                    // 保存済みのコメントを残したまま、失敗として終わる
+                    var failEvent: IOErrorEvent = new IOErrorEvent(COMMENT_GET_FAIL, false, false, failMessage);
+                    dispatchEvent(failEvent);
+                    close(true, true, failEvent);
+                    return;
+                }
+                if (this._isVideoNotDownload) {
+                    // ストリーミングでは同じファイルを使い回すため、前の動画のコメントを残さない
+                    commentXml = <packet/>;
+                }
+            }
+
             LogManager.instance.addLog("\t" + COMMENT_GET_SUCCESS + ":" + path);
             trace(COMMENT_GET_SUCCESS + ":" + loader + "\n" + path);
             dispatchEvent(new Event(COMMENT_GET_SUCCESS));
@@ -1182,12 +1143,12 @@ package org.mineap.nndd {
             this._threadId = this._commentLoader.threadId;
 
             // コメントXMLを保存（ダウンロード/ストリーミング共通）
-            if (loader.xml != null) {
+            if (commentXml != null) {
                 try {
                     var commentFile: File = _saveDir.resolvePath(_saveVideoName + ".xml");
                     var commentStream: FileStream = new FileStream();
                     commentStream.open(commentFile, FileMode.WRITE);
-                    commentStream.writeUTFBytes(loader.xml.toXMLString());
+                    commentStream.writeUTFBytes(commentXml.toXMLString());
                     commentStream.close();
                     LogManager.instance.addLog("コメントXML保存:" + commentFile.nativePath);
                 } catch (commentSaveError: Error) {
@@ -1200,7 +1161,7 @@ package org.mineap.nndd {
             trace(OWNER_COMMENT_GET_SUCCESS + ":(nvComment included in main fetch)");
             dispatchEvent(new Event(OWNER_COMMENT_GET_SUCCESS));
 
-            if (this._isCommentOnlyDownload) {
+            if (this._isCommentOnlyDownload || this._isOtherVideoDownload) {
                 trace(DOWNLOAD_PROCESS_COMPLETE + ":(commentOnly)");
                 dispatchEvent(new Event(DOWNLOAD_PROCESS_COMPLETE));
                 close(false, false);
@@ -2318,7 +2279,6 @@ package org.mineap.nndd {
         private function terminate(): void {
             this._login = null;
             this._watchVideo = null;
-            this._getflvAccess = null;
             this._commentLoader = null;
             this._ownerCommentLoader = null;
             this._nicowariLoader = null;
@@ -2398,12 +2358,6 @@ package org.mineap.nndd {
             try {
                 this._watchVideo.close();
                 trace(this._watchVideo + " is closed.");
-            } catch (error: Error) {
-//				trace(error.getStackTrace());
-            }
-            try {
-                this._getflvAccess.close();
-                trace(this._getflvAccess + " is closed.");
             } catch (error: Error) {
 //				trace(error.getStackTrace());
             }

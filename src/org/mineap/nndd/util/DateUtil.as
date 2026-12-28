@@ -119,6 +119,22 @@ package org.mineap.nndd.util {
         }
 
         /**
+         * nvapiなどが返すISO8601形式の日時を、マイリストやランキングで表示する形式に変換します。
+         * AIRの Date はISO8601を解釈できないため、文字列のまま組み替えます。
+         *
+         * @param isoDate 2007-12-11T00:48:55+09:00
+         * @return 2007年12月11日 00：48：55 (解釈できないときは空文字)
+         *
+         */
+        public static function formatIsoDate(isoDate: String): String {
+            var m: Array = isoDate != null ? isoDate.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/) : null;
+            if (m == null) {
+                return "";
+            }
+            return m[1] + "年" + m[2] + "月" + m[3] + "日 " + m[4] + "：" + m[5] + "：" + m[6];
+        }
+
+        /**
          * "5:03"のような形式の文字列から秒数を計算し、Numberで返します。
          * @param lengthString 5:03
          * @return

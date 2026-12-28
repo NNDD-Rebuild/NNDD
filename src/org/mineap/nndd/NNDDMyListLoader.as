@@ -11,7 +11,6 @@ package org.mineap.nndd {
 
     import org.mineap.nicovideo4as.Login;
     import org.mineap.nicovideo4as.loader.ChannelLoader;
-    import org.mineap.nicovideo4as.loader.CommunityLoader;
     import org.mineap.nicovideo4as.loader.PublicMyListLoader;
     import org.mineap.nicovideo4as.loader.SeriesLoader;
     import org.mineap.nicovideo4as.loader.UserVideoListLoader;
@@ -21,6 +20,7 @@ package org.mineap.nndd {
     import org.mineap.nndd.model.RssType;
     import org.mineap.nndd.myList.MyListManager;
     import org.mineap.nndd.server.RequestType;
+    import org.mineap.nndd.util.DateUtil;
     import org.mineap.nndd.util.LibraryUtil;
     import org.mineap.util.config.ConfigManager;
 
@@ -42,7 +42,6 @@ package org.mineap.nndd {
         private var _login: Login;
 
         private var _channelLoader: ChannelLoader;
-        private var _communityLoader: CommunityLoader;
         private var _publicMyListLoader: PublicMyListLoader;
         private var _userVideoListLoader: UserVideoListLoader;
         private var _seriesLoader: SeriesLoader;
@@ -111,6 +110,8 @@ package org.mineap.nndd {
         public static const DOWNLOAD_PROCESS_ERROR: String = "DownloadProccessError";
 
         public static const RETRY_COUNT_LIMIT: int = 10;
+
+        public static const COMMUNITY_CLOSED_MESSAGE: String = "ニコニコミュニティはサービスが終了したため、取得できません。";
 
         /**
          *
@@ -376,12 +377,10 @@ package org.mineap.nndd {
 
                 this._channelLoader.getChannel(this._channelId, this._currentPage);
             } else if (this._communityId != null) {
-                this._communityLoader = new CommunityLoader();
-                this._communityLoader.addEventListener(Event.COMPLETE, getXMLSuccess);
-                this._communityLoader.addEventListener(IOErrorEvent.IO_ERROR, xmlLoadIOErrorHandler);
-                this._communityLoader.addEventListener(SecurityErrorEvent.SECURITY_ERROR, xmlLoadIOErrorHandler);
-
-                this._communityLoader.getCommunity(this._communityId, this._currentPage);
+                // コミュニティはサービスが終了しており、取得先がない
+                LogManager.instance.addLog(DOWNLOAD_FAIL + ": community/" + this._communityId + ":" + COMMUNITY_CLOSED_MESSAGE);
+                dispatchEvent(new IOErrorEvent(DOWNLOAD_FAIL, false, false, COMMUNITY_CLOSED_MESSAGE));
+                close(false, false);
             } else if (this._uploadUserId != null) {
                 this._userVideoListLoader = new UserVideoListLoader();
                 this._userVideoListLoader.addEventListener(Event.COMPLETE, getXMLSuccess);
@@ -490,19 +489,7 @@ package org.mineap.nndd {
                 var lengthStr: String = minutes + ":" + (seconds < 10 ? "0" + seconds : String(seconds));
 
                 // 投稿日時: ISO8601 → 「YYYY年MM月DD日 HH：MM：SS」形式
-                var dateStr: String = "";
-                if (registeredAt.length > 0) {
-                    var d: Date = new Date(registeredAt);
-                    if (!isNaN(d.time)) {
-                        var yr: String = String(d.fullYear);
-                        var mo: String = d.month + 1 < 10 ? "0" + String(d.month + 1) : String(d.month + 1);
-                        var dy: String = d.date < 10 ? "0" + String(d.date) : String(d.date);
-                        var hh: String = d.hours < 10 ? "0" + String(d.hours) : String(d.hours);
-                        var mm: String = d.minutes < 10 ? "0" + String(d.minutes) : String(d.minutes);
-                        var ss: String = d.seconds < 10 ? "0" + String(d.seconds) : String(d.seconds);
-                        dateStr = yr + "年" + mo + "月" + dy + "日 " + hh + "：" + mm + "：" + ss;
-                    }
-                }
+                var dateStr: String = DateUtil.formatIsoDate(registeredAt);
 
                 // description CDATA (MyListBuilder の NicoPattern に合わせた形式)
                 var cdataContent: String = "";
@@ -761,11 +748,6 @@ package org.mineap.nndd {
             try {
                 this._channelLoader.close();
                 trace(this._channelLoader + " is closed.");
-            } catch (error: Error) {
-            }
-            try {
-                this._communityLoader.close();
-                trace(this._communityLoader + " is closed.");
             } catch (error: Error) {
             }
             try {

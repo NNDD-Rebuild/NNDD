@@ -8,13 +8,12 @@ package org.mineap.nndd.ranking {
 
     import org.mineap.nicovideo4as.analyzer.ThumbInfoAnalyzer;
     import org.mineap.nicovideo4as.loader.ThumbInfoLoader;
-    import org.mineap.nicovideo4as.util.HtmlUtil;
     import org.mineap.nndd.FileIO;
     import org.mineap.nndd.Message;
     import org.mineap.nndd.library.ILibraryManager;
     import org.mineap.nndd.library.LibraryManagerBuilder;
     import org.mineap.nndd.model.NNDDVideo;
-    import org.mineap.nndd.util.NicoPattern;
+    import org.mineap.nndd.util.DateUtil;
     import org.mineap.nndd.util.NumberUtil;
     import org.mineap.nndd.util.PathMaker;
 
@@ -36,81 +35,6 @@ package org.mineap.nndd.ranking {
          *
          */
         public function RankingListBuilder() {
-        }
-
-        /**
-         * 渡されたランキングのRSS(XML)から、表示用のArrayCollectionを生成します。
-         *
-         * @param xml
-         * @return
-         *
-         */
-        public function getRankingArrayCollection(xml: XML, pageCount: int = 0): ArrayCollection {
-
-            var arrayCollection: ArrayCollection = new ArrayCollection();
-
-            var items: XMLList = xml.descendants("item");
-
-            var index: int = 0;
-            for each(var item: XML in items) {
-                var thumbImgUrl: String = "";
-                var ranking: int = (++index) + (100 * 0);
-                var videoName: String = "";
-                var videoInfo: String = "";
-                var condition: String = "";
-                var downloadedItemUrl: String = "";
-                var nicoVideoUrl: String = item.link.text();
-
-
-                var array: Array = NicoPattern.myListThumbImgUrlPattern.exec(item.description.text());
-                if (array != null && array.length >= 1) {
-                    thumbImgUrl = array[1];
-                }
-
-                var title: String = item.title.text();
-                try {
-//					title = decodeURIComponent(title);
-                    title = HtmlUtil.convertSpecialCharacterNotIncludedString(title);
-                } catch (error: Error) {
-                    trace(error);
-                }
-                var length: String = "";
-                array = null;
-                array = NicoPattern.myListLength.exec(item.description.text());
-                if (array != null && array.length >= 1) {
-                    length = "    再生時間 " + array[1];
-                }
-                var date: String = "";
-                array = null;
-                array = NicoPattern.myListInfoDate.exec(item.description.text());
-                if (array != null && array.length >= 1) {
-                    date = "    投稿日時 " + array[1];
-                }
-
-                var videoId: String = PathMaker.getVideoID(nicoVideoUrl);
-                var libraryManager: ILibraryManager = LibraryManagerBuilder.instance.libraryManager;
-                var nnddVideo: NNDDVideo = libraryManager.isExistByVideoId(videoId);
-
-                if (nnddVideo != null) {
-                    condition = "動画保存済み\n右クリックから再生できます。";
-                    downloadedItemUrl = nnddVideo.getDecodeUrl();
-                }
-
-                arrayCollection.addItem({
-                                            dataGridColumn_preview: thumbImgUrl,
-                                            dataGridColumn_ranking: ranking,
-                                            dataGridColumn_videoName: title + "\n" + length + "\n" + date,
-                                            dataGridColumn_videoInfo: "...取得中",
-                                            dataGridColumn_condition: condition,
-                                            dataGridColumn_downloadedItemUrl: downloadedItemUrl,
-                                            dataGridColumn_nicoVideoUrl: nicoVideoUrl
-                                        });
-
-                getThumbInfoAsync(videoId, arrayCollection, arrayCollection.length - 1);
-
-            }
-
-            return arrayCollection;
         }
 
         /**
@@ -209,6 +133,45 @@ package org.mineap.nndd.ranking {
                 return arrayCollection;
             }
 
+            return createArrayCollection(items);
+        }
+
+        /**
+         * 新着動画ページ(HTML)から一覧を生成します。
+         * 新着のRSS配信は廃止され、rss=2.0 を付けてもHTMLが返ります。ページに埋め込まれたJSONを使います。
+         *
+         * @param html
+         * @return
+         * @throws Error 動画の一覧が見つからないとき
+         */
+        public function getNewArrivalArrayCollectionFromHtml(html: String): ArrayCollection {
+            const START: String = '<meta name="server-response" content="';
+
+            var start: int = html.indexOf(START);
+            var end: int = start < 0 ? -1 : html.indexOf('"', start + START.length);
+            if (end < 0) {
+                throw new Error("新着動画ページの形式が想定と異なります。");
+            }
+
+            // &amp; は二重に復号しないように最後に戻す
+            var jsonStr: String = html.substring(start + START.length, end)
+                .replace(/&quot;/g, "\"").replace(/&#0?39;|&#x27;/gi, "'")
+                .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+            var json: Object = JSON.parse(jsonStr);
+            var response: Object = json.data != null ? json.data.response : null;
+            var newArrival: Object = response != null ? response["$getNewArrivalVideos"] : null;
+            var items: Array = newArrival != null && newArrival.data != null ? newArrival.data.items as Array : null;
+            if (items == null) {
+                throw new Error("新着動画ページに動画の一覧が見つかりません。");
+            }
+
+            return createArrayCollection(items);
+        }
+
+        private function createArrayCollection(items: Array): ArrayCollection {
+            var arrayCollection: ArrayCollection = new ArrayCollection();
+
             var index: int = 0;
             for each (var item: Object in items) {
                 var ranking: int = ++index;
@@ -224,6 +187,7 @@ package org.mineap.nndd.ranking {
                 var minutes: int = Math.floor(duration / 60);
                 var seconds: int = duration % 60;
                 var lengthStr: String = "    再生時間 " + minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+                var dateStr: String = "    投稿日時 " + DateUtil.formatIsoDate(item.registeredAt);
 
                 var nicoVideoUrl: String = "https://www.nicovideo.jp/watch/" + videoId;
 
@@ -239,7 +203,7 @@ package org.mineap.nndd.ranking {
                 arrayCollection.addItem({
                     dataGridColumn_preview: thumbImgUrl,
                     dataGridColumn_ranking: ranking,
-                    dataGridColumn_videoName: title + "\n" + lengthStr,
+                    dataGridColumn_videoName: title + "\n" + lengthStr + "\n" + dateStr,
                     dataGridColumn_videoInfo: "...取得中",
                     dataGridColumn_condition: condition,
                     dataGridColumn_downloadedItemUrl: downloadedItemUrl,
