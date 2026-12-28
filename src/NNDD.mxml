@@ -6,6 +6,7 @@
                        xmlns:s="library://ns.adobe.com/flex/spark"
                        xmlns:mx="library://ns.adobe.com/flex/mx"
                        xmlns:ns1="*"
+                       xmlns:view="org.mineap.nndd.view.*"
                        width="850" height="600" minWidth="800" minHeight="500"
                        windowActivate="windowedapplication1_activateHandler(event)"
                        autoExit="false"
@@ -1733,7 +1734,7 @@
                                                id="dataGridColumn_thumbImage">
                                 <mx:itemRenderer>
                                     <fx:Component>
-                                        <mx:Image width="100%" height="100%" cacheAsBitmap="true" horizontalCenter="0"
+                                        <view:ThumbImage width="100%" height="100%" cacheAsBitmap="true" horizontalCenter="0"
                                                   verticalCenter="0"/>
                                     </fx:Component>
                                 </mx:itemRenderer>
@@ -1838,7 +1839,7 @@
                                                id="dataGridColumn_thumbImage_Search">
                                 <mx:itemRenderer>
                                     <fx:Component>
-                                        <mx:Image width="100%" height="100%" cacheAsBitmap="true" horizontalCenter="0"
+                                        <view:ThumbImage width="100%" height="100%" cacheAsBitmap="true" horizontalCenter="0"
                                                   verticalCenter="0"/>
                                     </fx:Component>
                                 </mx:itemRenderer>
@@ -1936,7 +1937,7 @@
                                                        id="dataGridColumn_thumbUrl">
                                         <mx:itemRenderer>
                                             <fx:Component>
-                                                <mx:Image width="100%" height="100%" cacheAsBitmap="true"
+                                                <view:ThumbImage width="100%" height="100%" cacheAsBitmap="true"
                                                           horizontalCenter="0" verticalCenter="0"/>
                                             </fx:Component>
                                         </mx:itemRenderer>
@@ -2012,7 +2013,7 @@
                                        id="dataGridColumn_thumbDLList" draggable="false">
                         <mx:itemRenderer>
                             <fx:Component>
-                                <mx:Image width="100%" height="100%" cacheAsBitmap="true" horizontalCenter="0"
+                                <view:ThumbImage width="100%" height="100%" cacheAsBitmap="true" horizontalCenter="0"
                                           verticalCenter="0"/>
                             </fx:Component>
                         </mx:itemRenderer>
@@ -2167,7 +2168,7 @@
                                                        id="dataGridColumn_LibraryThumbImage">
                                         <mx:itemRenderer>
                                             <fx:Component>
-                                                <mx:Image width="100%"
+                                                <view:ThumbImage width="100%"
                                                           height="100%"
                                                           mouseOver="image1_mouseOverHandler(event)"
                                                           mouseMove="image1_mouseMoveHandler(event)"
@@ -2176,6 +2177,7 @@
                                                           horizontalCenter="0" verticalCenter="0">
                                                     <fx:Script>
 																  <![CDATA[
+                                                        import mx.controls.Image;
                                                         import mx.core.FlexGlobals;
 
                                                         protected function image1_mouseOverHandler(event: MouseEvent): void {
@@ -2269,7 +2271,7 @@
                                                         }
                                                         ]]>
 													</fx:Script>
-                                                </mx:Image>
+                                                </view:ThumbImage>
                                             </fx:Component>
                                         </mx:itemRenderer>
                                     </mx:DataGridColumn>
@@ -2329,7 +2331,7 @@
                                        id="dataGridColumn_thumbImage_history" width="25">
                         <mx:itemRenderer>
                             <fx:Component>
-                                <mx:Image width="100%" height="100%" cacheAsBitmap="true"/>
+                                <view:ThumbImage width="100%" height="100%" cacheAsBitmap="true"/>
                             </fx:Component>
                         </mx:itemRenderer>
                     </mx:DataGridColumn>

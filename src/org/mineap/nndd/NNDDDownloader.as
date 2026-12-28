@@ -888,9 +888,10 @@ package org.mineap.nndd {
                     this._thumbImgLoader.getThumbImgByUrl(thumbUrl);
                 } else {
 
-                    // サムネ情報から取得できなければ自分で作る
-                    thumbUrl = PathMaker.getThumbImgUrl(this._thumbInfoId);
-                    this._thumbImgLoader.getThumbImgByUrl(thumbUrl);
+                    // サムネ情報に無ければ、画像のURLを知る方法は無い。画像なしで続ける
+                    LogManager.instance.addLog(THUMB_IMG_GET_FAIL + ":" + _videoId + ":サムネイル画像のURLがありません");
+                    dispatchEvent(new IOErrorEvent(THUMB_IMG_GET_FAIL, false, false, "サムネイル画像のURLがありません"));
+                    getFlvAccess();
 
                 }
             } catch (error: Error) {

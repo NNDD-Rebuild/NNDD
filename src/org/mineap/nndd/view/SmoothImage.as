@@ -3,7 +3,6 @@ package org.mineap.nndd.view {
     import flash.display.Loader;
     import flash.events.Event;
 
-    import mx.controls.Image;
     import mx.core.mx_internal;
 
     use namespace mx_internal;
@@ -13,7 +12,7 @@ package org.mineap.nndd.view {
      * @author shiraminekeisuke
      *
      */
-    public class SmoothImage extends Image {
+    public class SmoothImage extends ThumbImage {
         /**
          *
          *

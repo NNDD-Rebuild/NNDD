@@ -1,6 +1,7 @@
 package org.mineap.nndd.util {
     import flash.filesystem.File;
 
+    import org.mineap.nicovideo4as.loader.ThumbInfoLoader;
     import org.mineap.nicovideo4as.util.VideoTypeUtil;
 
     /**
@@ -507,49 +508,21 @@ package org.mineap.nndd.util {
         }
 
         /**
-         * サムネイル画像のURLを返します。
+         * サムネイル画像を調べるためのURL(getthumbinfo API)を返します。画像そのもののURLではありません。
          *
-         * http://tn-skr1.smilevideo.jp/smile?i=7983504
+         * 画像のURLは動画IDから組み立てられないため、表示するときに ThumbImage が実際のURLを調べます。
          * @param videoId
          */
         public static function getThumbImgUrl(videoId: String): String {
 
-            videoId = getVideoNum(videoId);
+            videoId = getVideoID(videoId);
 
             if (videoId == null) {
                 return null;
             }
 
-            //0 <= n < 1
-            //num/3
-            var num: Number = Math.random();
-            num = (num * 10) % 3 + 1;
+            return ThumbInfoLoader.NICO_VIDEO_THUMB_INFO_GET_API + videoId;
 
-            var thumbUrl: String = "http://tn-skr" + int(num) + ".smilevideo.jp/smile?i=" + videoId;
-
-//			trace(thumbUrl);
-
-            return thumbUrl;
-
-        }
-
-        /**
-         * 渡された文字列から動画IDを抽出し、先頭の2文字を切り取って返します。
-         *
-         * @param videoId
-         * @return
-         *
-         */
-        public static function getVideoNum(videoId: String): String {
-            // FIXME: sometimes given videoId is numbers only
-            var videoNum: String = getVideoID(videoId);
-            if (videoNum != null) {
-                videoNum = videoNum.substring(2);
-
-                return videoNum;
-            } else {
-                return null;
-            }
         }
 
 
