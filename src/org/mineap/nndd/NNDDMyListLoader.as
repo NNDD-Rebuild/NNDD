@@ -211,6 +211,8 @@ package org.mineap.nndd {
         private function login(user: String, password: String): void {
 
             this._login.addEventListener(Login.LOGIN_SUCCESS, loginSuccess);
+            // 公開されているマイリストなどは、ログインしなくても取得できる
+            this._login.addEventListener(Login.NO_LOGIN, loginSuccess);
             this._login.addEventListener(Login.LOGIN_FAIL, function (event: ErrorEvent): void {
                 (event.target as Login).close();
                 LogManager.instance.addLog(DOWNLOAD_FAIL + event.target + ":" + event.text);
