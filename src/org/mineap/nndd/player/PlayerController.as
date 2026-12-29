@@ -201,6 +201,11 @@ package org.mineap.nndd.player {
         private var _dmsStreamStart: Number = 0;
         private var _dmsLoadedSeconds: Number = 0;
         private var _dmsDuration: Number = 0;
+        /** シークの準備中に、_dmsOldServer へ流した範囲(秒) */
+        private var _dmsOldStart: Number = 0;
+        private var _dmsOldLoadedSeconds: Number = 0;
+        /** 動画の続きを取得できなくなったかどうか */
+        private var _isDmsFailed: Boolean = false;
         /** 準備ができるのを待っているシーク先(秒)。無ければ負の値 */
         private var _dmsPendingSeek: Number = -1;
 
@@ -1034,6 +1039,10 @@ package org.mineap.nndd.player {
             downloader.addEventListener(DmsHlsDownloader.ERROR, function(e: ErrorEvent): void {
                 if (self._dmsStreamDownloader != downloader) return;
                 LogManager.instance.addLog("DMS stream: ダウンロード失敗: " + e.text);
+                if (_isDmsProgressive) {
+                    _handleDmsFailure();
+                    return;
+                }
                 if (videoPlayer != null) {
                     videoPlayer.label_downloadStatus.text = "DMSストリームの取得に失敗しました";
                 }
@@ -1108,6 +1117,58 @@ package org.mineap.nndd.player {
             videoPlayer.label_playSourceStatus.text = "";
         }
 
+        /** 再生を始めた後に、続きを取得できなくなった。取得済みの所までは再生を続ける */
+        private function _handleDmsFailure(): void {
+            _isDmsFailed = true;
+            if (_dmsOldServer != null) {
+                // シークをやめて、シーク前の再生に戻す
+                var isEnded: Boolean = !pausing && !videoDisplay.playing;
+                var seekTime: Number = _dmsPendingSeek;
+                _dmsLocalServer.close();
+                _dmsLocalServer = _dmsOldServer;
+                _dmsOldServer = null;
+                _dmsStreamStart = _dmsOldStart;
+                _dmsLoadedSeconds = _dmsOldLoadedSeconds;
+                _dmsPendingSeek = -1;
+                if (isEnded) {
+                    _stopDmsByFailure(seekTime);
+                    return;
+                }
+            }
+            _dmsLocalServer.end(false);
+            videoPlayer.label_downloadStatus.text = "動画の続きを取得できませんでした。取得済みの所まで再生します。";
+        }
+
+        /** 動画の終わりまで届かないうちに再生が終わった。取得を続けていれば、止まった位置から再生し直す */
+        private function _handleDmsCut(): void {
+            var time: Number = videoDisplay.streamTime;
+            LogManager.instance.addLog("DMS stream: 途中で切れました " + int(time) + "/" + int(_dmsDuration) + "秒");
+            if (!_isDmsFailed) {
+                this.commentTimerVpos = time * 1000;
+                _restartDmsStream(time);
+                if (_dmsPendingSeek >= 0) {
+                    videoPlayer.label_downloadStatus.text = "動画の続きを取得しています...";
+                    _switchDmsStream();
+                    return;
+                }
+            }
+            _stopDmsByFailure(time);
+        }
+
+        private function _stopDmsByFailure(time: Number): void {
+            var downloader: DmsHlsDownloader = _dmsStreamDownloader;
+            // 再生の終わりの通知は続けて2回届くことがあるので、その処理が済んでから止める
+            setTimeout(function (): void {
+                if (downloader == null || _dmsStreamDownloader != downloader) {
+                    return;
+                }
+                stop();
+                var seconds: int = int(time) % 60;
+                videoPlayer.label_downloadStatus.text = "動画の続きを取得できず、"
+                    + int(time / 60) + ":" + (seconds < 10 ? "0" : "") + seconds + " で止まりました。";
+            }, 1);
+        }
+
         /** 再生中のデータの中でシークできる位置かどうか */
         private function _canSeekInDmsStream(seekTime: Number): Boolean {
             return _dmsOldServer == null && seekTime >= _dmsStreamStart && _isDmsLoaded(seekTime);
@@ -1135,6 +1196,8 @@ package org.mineap.nndd.player {
             LogManager.instance.addLog("DMS stream: シーク " + int(seekTime) + "秒 (" + int(startTime) + "秒から取得)");
             if (_dmsOldServer == null) {
                 _dmsOldServer = _dmsLocalServer;
+                _dmsOldStart = _dmsStreamStart;
+                _dmsOldLoadedSeconds = _dmsLoadedSeconds;
             } else {
                 _dmsLocalServer.close();
             }
@@ -1220,6 +1283,7 @@ package org.mineap.nndd.player {
             }
             _closeDmsLocalServers();
             _isDmsProgressive = false;
+            _isDmsFailed = false;
             _dmsStreamStart = 0;
             _dmsLoadedSeconds = 0;
             _dmsDuration = 0;
@@ -2664,6 +2728,10 @@ package org.mineap.nndd.player {
         private function videoDisplayCompleteHandler(evt: TimeEvent = null): void {
             if (_dmsPendingSeek >= 0) {
                 // シークの準備中に、シーク前の再生が終わりまで進んだ
+                return;
+            }
+            if (_isDmsProgressive && !_dmsLocalServer.isSent) {
+                _handleDmsCut();
                 return;
             }
             if (_isDmsPlaying) {

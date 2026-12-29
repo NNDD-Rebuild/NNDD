@@ -37,6 +37,12 @@ package org.mineap.nndd.player {
             stream.seek(time);
         }
 
+        /** 実際に再生した位置(秒)。途中で切れたときも、currentTime は動画の長さになるため */
+        public function get streamTime(): Number {
+            var stream: NetStream = this.netStream;
+            return (stream == null) ? 0 : stream.time;
+        }
+
         private function get netStream(): NetStream {
             if (this.videoPlayer.media == null) {
                 return null;

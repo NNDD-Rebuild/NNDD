@@ -28,6 +28,8 @@ package org.mineap.nndd.player {
         private var _videoSocket: Socket = null;
         private var _pending: ByteArray = new ByteArray();
         private var _isEnded: Boolean = false;
+        private var _isComplete: Boolean = false;
+        private var _isSent: Boolean = false;
         private var _isReady: Boolean = false;
         private var _checkLoader: URLLoader = new URLLoader();
 
@@ -75,9 +77,21 @@ package org.mineap.nndd.player {
             }
         }
 
-        /** 動画の終わりまで渡したことを知らせる。送り終わると接続を閉じる */
-        public function end(): void {
+        /** 動画の終わりまで送り終わったかどうか。false のまま再生が終わったら、途中で切れている */
+        public function get isSent(): Boolean {
+            return _isSent;
+        }
+
+        /**
+         * これ以上は渡さないことを知らせる。送り終わると接続を閉じる
+         * @param isComplete 動画の終わりまで渡したかどうか
+         */
+        public function end(isComplete: Boolean = true): void {
+            if (_isEnded) {
+                return;
+            }
             _isEnded = true;
+            _isComplete = isComplete;
             closeIfSent();
         }
 
@@ -139,6 +153,7 @@ package org.mineap.nndd.player {
 
         private function closeIfSent(): void {
             if (_isEnded && _videoSocket != null && _videoSocket.connected && _videoSocket.bytesPending == 0) {
+                _isSent = _isComplete;
                 closeSocket(_videoSocket);
             }
         }
