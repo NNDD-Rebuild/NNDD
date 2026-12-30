@@ -40,6 +40,7 @@
                     var session: String = storedValue.readUTFBytes(storedValue.length);
                     if (session != null && session.length > 0) {
                         this.userSession = session;
+                        this._storedSession = session;
                         (event.currentTarget as TextInput).text = session;
                     }
                 }
@@ -258,6 +259,15 @@
 
         <mx:HRule width="100%"/>
 
+        <mx:Label left="2" right="2" width="100%" fontWeight="bold" text="NNDD-RE から受け取る" textAlign="left"/>
+        <mx:Text id="text_reHint" width="100%" selectable="false" text="{LoginDialog.RE_HINT}"/>
+        <s:HGroup width="100%" horizontalAlign="right">
+            <mx:Button label="{LoginDialog.LABEL_RE}" click="reButtonClicked()" id="reButton"
+                       toolTip="NNDD-RE でログインしているアカウントを選んで、ログイン情報を受け取ります。NNDD-RE が起動していなくても使えます。"/>
+        </s:HGroup>
+
+        <mx:HRule width="100%"/>
+
         <mx:Label left="2" right="2" width="100%" fontWeight="bold"
                   text="ブラウザでログイン済みの場合 (user_session)" textAlign="left"/>
         <mx:Text width="100%" selectable="false"
@@ -282,7 +292,7 @@
                  text="Chrome は下のボタンで開くと自動で送られます。手動で送る場合は、拡張機能のポップアップに次のコードを入力してください。"/>
         <s:HGroup width="100%" verticalAlign="middle">
             <mx:Label text="コード"/>
-            <mx:Label id="label_pairingCode" fontWeight="bold" fontSize="16" text="------"/>
+            <mx:Label id="label_pairingCode" minWidth="80" fontWeight="bold" fontSize="16" text="------"/>
         </s:HGroup>
         <s:HGroup width="100%" horizontalAlign="right">
             <mx:Button label="Chrome を開く(拡張から送る)" click="openChromeForExtension()" id="chromeButton"

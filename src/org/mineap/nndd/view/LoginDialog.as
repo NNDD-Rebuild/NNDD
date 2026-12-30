@@ -23,9 +23,12 @@ import flash.net.URLRequest;
 import flash.net.URLRequestHeader;
 import flash.ui.Keyboard;
 import flash.utils.ByteArray;
+import flash.utils.clearTimeout;
+import flash.utils.setTimeout;
 
 import mx.controls.Alert;
 import mx.controls.Button;
+import mx.events.CloseEvent;
 import mx.events.FlexEvent;
 
 import org.mineap.nicovideo4as.Login;
@@ -33,6 +36,8 @@ import org.mineap.nndd.LogManager;
 import org.mineap.nndd.Message;
 import org.mineap.nndd.server.SessionLoginReceiver;
 import org.mineap.nndd.util.FirefoxCookieReader;
+import org.mineap.nndd.util.NnddReInstaller;
+import org.mineap.nndd.util.NnddReLauncher;
 import org.mineap.nndd.view.LoadingPicture;
 import org.mineap.util.config.ConfigManager;
 
@@ -64,6 +69,21 @@ private var password: String = null;
 private var otp: String = null;
 private var userSession: String = null;
 private var isStoreSession: Boolean = true;
+
+public static const LABEL_RE: String = "NNDD-RE から受け取る";
+public static const RE_HINT: String = "NNDD-RE でログインしているアカウントで、NNDD にもログインします。";
+/** NNDD-RE から返事が無いとみなすまでの時間。起動に時間がかかる場合を見込む */
+private static const RE_RESPONSE_TIMEOUT_MS: int = 45000;
+
+/** 起動時に読み込んだ、保存済みの user_session */
+private var _storedSession: String = null;
+/** 今の user_session を NNDD-RE から受け取ったときの、値とアカウントの ID */
+private var _reSession: String = null;
+private var _reAccountId: String = null;
+/** NNDD-RE からの受け取りを待っているか */
+private var _isWaitingRe: Boolean = false;
+private var _reTimer: uint = 0;
+private var _reInstaller: NnddReInstaller = null;
 
 // user_session の確認用ローダーと、そのレスポンスステータス
 private var _sessionCheckLoader: URLLoader = null;
@@ -108,23 +128,39 @@ public function initLoginDialog(
  * ブラウザ拡張から user_session を受け取る受付を(再)開始し、ペアリングコードを表示する。
  */
 private function openExtensionReceiver(): void {
-    var code: String = SessionLoginReceiver.instance.open(extensionSessionReceived);
+    var code: String = SessionLoginReceiver.instance.open(extensionSessionReceived, reStatusReceived);
     if (label_pairingCode != null) {
         label_pairingCode.text = code;
     }
 }
 
 private function extensionReceiverClose(event: Event): void {
+    stopWaitingRe(RE_HINT);
     SessionLoginReceiver.instance.close();
 }
 
 /**
- * ブラウザ拡張から user_session を受け取った。入力欄に反映して、そのままログインを試す。
+ * ブラウザ拡張か NNDD-RE から user_session を受け取った。入力欄に反映して、そのままログインを試す。
+ *
+ * @param accountId NNDD-RE から受け取ったときの、アカウントの ID。ブラウザ拡張からなら null
  */
-private function extensionSessionReceived(session: String): void {
+private function extensionSessionReceived(session: String, accountId: String): void {
+    stopWaitingRe(accountId != null ? "NNDD-RE から受け取りました。" : RE_HINT);
     this.userSession = session;
     textInput_session.text = session;
-    logManager.addLog("ブラウザ拡張から受け取った user_session でログインを試みます");
+    if (accountId != null) {
+        this._reSession = session;
+        this._reAccountId = accountId;
+        // 次回からそのままログインできるよう、初めて受け取ったときに、保存と自動ログインを有効にする
+        if (ConfigManager.getInstance().getItem("reAccountId") == null && EncryptedLocalStore.isSupported) {
+            checkBox_storeSession.selected = true;
+            checkbox_autoLogin.selected = true;
+        }
+    }
+    logManager.addLog((accountId != null ? "NNDD-RE" : "ブラウザ拡張") + "から受け取った user_session でログインを試みます");
+    // 確認の途中だと loginWithSession() はキャンセルとして働くので、先に止める
+    closeSessionCheck();
+    resetSessionLoginButtons();
     // コードは使い切りなので、確認に失敗した場合に備えて新しいコードで受付を開き直す
     openExtensionReceiver();
     loginWithSession();
@@ -178,6 +214,167 @@ private function openChromeForExtension(): void {
     text_extensionHint.text = "Chrome が開きます。ニコニコ動画にログイン済みなら、拡張機能から自動で送られてタブが閉じます。" +
                               "未ログインの場合はログインページが開くので、ログインすると自動で送られてタブが閉じます。" +
                               "(拡張機能「NNDD-RE」が Chrome に入っている必要があります)";
+}
+
+private function reButtonClicked(): void {
+    if (_isWaitingRe) {
+        logManager.addLog("NNDD-RE からの受け取りをキャンセルしました");
+        stopWaitingRe("キャンセルしました。");
+        // 後から NNDD-RE が送ってきても受け取らないよう、コードを替える
+        openExtensionReceiver();
+        return;
+    }
+    receiveFromRe(null);
+}
+
+/**
+ * NNDD-RE に、ログイン情報を渡すよう頼む。結果は extensionSessionReceived() か reStatusReceived() に届く。
+ *
+ * @param accountId 受け取るアカウント。null なら NNDD-RE の画面で選ぶ
+ */
+private function receiveFromRe(accountId: String): void {
+    if (!NativeProcess.isSupported) {
+        Alert.show("この環境では、NNDD-RE を起動できません。", Message.M_ERROR);
+        return;
+    }
+    // 前回の失敗でコードが使えなくなっていることもあるので、毎回新しくする
+    openExtensionReceiver();
+    if (!SessionLoginReceiver.instance.isListening) {
+        Alert.show("ログイン情報の受け取りを開始できませんでした。\nほかのソフトがポート " + SessionLoginReceiver.PORT +
+                   " を使っている可能性があります。NNDD を二重に起動していないか確認してください。", Message.M_ERROR);
+        return;
+    }
+
+    _isWaitingRe = true;
+    reButton.label = LoginDialog.LABEL_CANCEL;
+    text_reHint.text = "NNDD-RE を呼び出しています...";
+    logManager.addLog("NNDD-RE からの受け取りを開始");
+
+    var code: String = label_pairingCode.text;
+    NnddReLauncher.find(function (exe: File): void {
+        // 探している間に、キャンセルされたか画面が閉じられた
+        if (!_isWaitingRe || code != label_pairingCode.text) {
+            return;
+        }
+        if (exe == null) {
+            stopWaitingRe("NNDD-RE が見つかりませんでした。");
+            confirmInstallRe();
+            return;
+        }
+        try {
+            NnddReLauncher.requestLogin(exe, code, accountId);
+        } catch (error: Error) {
+            logManager.addLog("NNDD-RE を起動できませんでした:" + error);
+            stopWaitingRe("NNDD-RE を起動できませんでした。");
+            return;
+        }
+        _reTimer = setTimeout(function (): void {
+            logManager.addLog("NNDD-RE から応答がありません");
+            stopWaitingRe("NNDD-RE から応答がありませんでした。NNDD-RE を最新版に更新してから、もう一度試してください。");
+        }, RE_RESPONSE_TIMEOUT_MS);
+    });
+}
+
+/** 待つのをやめて、ボタンと説明を戻す */
+private function stopWaitingRe(hint: String): void {
+    _isWaitingRe = false;
+    clearTimeout(_reTimer);
+    if (_reInstaller != null) {
+        _reInstaller.cancel();
+        _reInstaller = null;
+    }
+    reButton.label = LoginDialog.LABEL_RE;
+    text_reHint.text = hint;
+}
+
+/** NNDD-RE から途中経過が届いた */
+private function reStatusReceived(status: String, error: String): void {
+    if (!_isWaitingRe) {
+        return;
+    }
+    clearTimeout(_reTimer);
+    if (status == "started") {
+        text_reHint.text = "NNDD-RE の処理を待っています。NNDD-RE の画面が出ていれば、そちらで操作してください。";
+        return;
+    }
+
+    var reasons: Object = {
+        canceled: "NNDD-RE でキャンセルされました。",
+        offline: "NNDD-RE がニコニコ動画に接続できませんでした。インターネットに接続されているか確認してください。",
+        otherAccount: "NNDD-RE で、選んだものとは別のアカウントにログインしました。もう一度試してください。"
+    };
+    logManager.addLog("NNDD-RE から受け取れませんでした:" + error);
+    stopWaitingRe(reasons[error] != null ? reasons[error] : "NNDD-RE でログインできませんでした。NNDD-RE を開いて、ログインできるか確認してください。");
+}
+
+private function confirmInstallRe(): void {
+    Alert.show("NNDD-RE がインストールされていません。インストールしますか？", "NNDD-RE", Alert.YES | Alert.NO, null,
+               function (event: CloseEvent): void {
+                   if (event.detail == Alert.YES) {
+                       installRe();
+                   }
+               });
+}
+
+/** NNDD-RE をインストールし、終わったらそのまま受け取りに進む */
+private function installRe(): void {
+    if (!NnddReLauncher.isWindows) {
+        navigateToURL(new URLRequest(NnddReLauncher.SITE_URL));
+        text_reHint.text = "ブラウザで配布ページを開きました。インストールしてから、もう一度試してください。";
+        return;
+    }
+
+    var installer: NnddReInstaller = new NnddReInstaller();
+    installer.addEventListener(Event.CHANGE, function (event: Event): void {
+        text_reHint.text = installer.message;
+    });
+    installer.addEventListener(Event.COMPLETE, function (event: Event): void {
+        _reInstaller = null;
+        stopWaitingRe(installer.message);
+        if (!installer.isFailed) {
+            receiveFromRe(null);
+            return;
+        }
+        Alert.show(installer.message + "\n\nブラウザで配布ページを開きますか？", Message.M_ERROR, Alert.YES | Alert.NO, null,
+                   function (closeEvent: CloseEvent): void {
+                       if (closeEvent.detail == Alert.YES) {
+                           navigateToURL(new URLRequest(NnddReLauncher.SITE_URL));
+                       }
+                   });
+    });
+    _reInstaller = installer;
+    _isWaitingRe = true;
+    reButton.label = LoginDialog.LABEL_CANCEL;
+    installer.install();
+}
+
+/**
+ * 保存済みの user_session が切れていた。
+ * 前回 NNDD-RE から受け取っていれば、同じアカウントをそのまま受け取り直す。それ以外は確認してから受け取る。
+ */
+private function renewSessionFromRe(): void {
+    var accountId: String = ConfigManager.getInstance().getItem("reAccountId");
+    if (accountId != null && /^\d+$/.test(accountId)) {
+        receiveFromRe(accountId);
+        return;
+    }
+    Alert.show("保存していた user_session の期限が切れています。\nNNDD-RE からログイン情報を受け取りますか？", "NNDD-RE",
+               Alert.YES | Alert.NO, null, function (event: CloseEvent): void {
+                   if (event.detail == Alert.YES) {
+                       receiveFromRe(null);
+                   }
+               });
+}
+
+/** 次に期限が切れたときのために、NNDD-RE から受け取ったアカウントを覚える */
+private function saveReAccount(session: String): void {
+    if (session == _reSession) {
+        ConfigManager.getInstance().removeItem("reAccountId");
+        ConfigManager.getInstance().setItem("reAccountId", _reAccountId);
+    } else if (session != Login.normalizeUserSession(_storedSession)) {
+        // 別の方法で取り込んだ
+        ConfigManager.getInstance().removeItem("reAccountId");
+    }
 }
 
 /**
@@ -484,6 +681,11 @@ private function sessionCheckFinished(session: String): void {
     diagnoseCookieHeader();
     if (_sessionCheckStatus == 200 || _sessionCheckStatus == 400 || _sessionCheckStatus == 401 || _sessionCheckStatus == 403) {
         logManager.addLog("ログイン失敗:user_sessionが無効または期限切れ:status=" + _sessionCheckStatus);
+        // 保存済みの値が切れていたら、NNDD-RE から受け取り直す(受け取ったばかりの値なら、繰り返しになるので行わない)
+        if (session == Login.normalizeUserSession(_storedSession) && session != _reSession) {
+            renewSessionFromRe();
+            return;
+        }
         Alert.show("user_session が無効か、期限切れです。\nブラウザで再度ログインし、新しい値を貼り付けてください。", Message.M_ERROR);
     } else {
         logManager.addLog("ログイン失敗:user_sessionの確認に失敗:status=" + _sessionCheckStatus);
@@ -530,6 +732,7 @@ private function resetSessionLoginButtons(): void {
 
 private function saveSession(session: String): void {
     isStoreSession = checkBox_storeSession.selected;
+    saveReAccount(session);
 
     ConfigManager.getInstance().removeItem("storeSession");
     ConfigManager.getInstance().setItem("storeSession", isStoreSession);

@@ -14,7 +14,7 @@ package org.mineap.nndd.server {
     import org.mineap.nndd.LogManager;
 
     /**
-     * ブラウザ拡張から送られてくる user_session を受け取る。
+     * ブラウザ拡張や NNDD-RE から送られてくる user_session を受け取る。
      *
      * 「他の NNDD からの通信待ち受け」(LAN 向けの機能)とは別に、ログイン画面を開いている間だけ
      * 同じPC(127.0.0.1)からの通信だけを受ける小さなサーバーを立てる。LAN にポートを開けることはない。
@@ -24,6 +24,8 @@ package org.mineap.nndd.server {
      *
      *   GET  /NNDDLogin : 受付中かを返す {"waiting":true|false}
      *   POST /NNDDLogin : {"code":"6桁のコード","userSession":"値"} を受け取る
+     *     NNDD-RE は、アカウントの ID も送る {"code":…,"userSession":…,"accountId":"数字"}
+     *     また、値を送る前に {"code":…,"status":"started"} を、渡せないときは {"code":…,"status":"error","error":"理由"} を送る
      */
     public class SessionLoginReceiver {
 
@@ -51,6 +53,7 @@ package org.mineap.nndd.server {
         private var _code: String = null;
         private var _failCount: int = 0;
         private var _onReceived: Function = null;
+        private var _onStatus: Function = null;
         private var _server: ServerSocket = null;
 
         public function SessionLoginReceiver() {
@@ -64,9 +67,11 @@ package org.mineap.nndd.server {
          * 受付を開始し、画面に表示するペアリングコード(6桁の数字)を返す。
          * 受付用のサーバーが立っていなければ、ここで立てる。
          *
-         * @param onReceived function(userSession: String): void 。コードが一致したときに呼ばれる
+         * @param onReceived function(userSession: String, accountId: String): void 。コードが一致したときに呼ばれる。
+         *                   accountId は NNDD-RE から受け取ったときだけで、それ以外は null
+         * @param onStatus function(status: String, error: String): void 。NNDD-RE から途中経過が届いたときに呼ばれる
          */
-        public function open(onReceived: Function): String {
+        public function open(onReceived: Function, onStatus: Function): String {
             var bytes: ByteArray = generateRandomBytes(4);
             var n: uint = bytes.readUnsignedInt() % 1000000;
             var code: String = String(n);
@@ -77,6 +82,7 @@ package org.mineap.nndd.server {
             this._code = code;
             this._failCount = 0;
             this._onReceived = onReceived;
+            this._onStatus = onStatus;
             startServer();
             return code;
         }
@@ -87,6 +93,7 @@ package org.mineap.nndd.server {
         public function close(): void {
             this._code = null;
             this._onReceived = null;
+            this._onStatus = null;
             stopServer();
         }
 
@@ -237,14 +244,20 @@ package org.mineap.nndd.server {
             if (method == "POST") {
                 var code: String = null;
                 var userSession: String = null;
+                var accountId: String = null;
+                var progress: String = null;
+                var reason: String = null;
                 try {
                     var json: Object = JSON.parse(body);
                     code = json.code != null ? String(json.code) : null;
                     userSession = json.userSession != null ? String(json.userSession) : null;
+                    accountId = json.accountId != null ? String(json.accountId) : null;
+                    progress = json.status != null ? String(json.status) : null;
+                    reason = json.error != null ? String(json.error) : null;
                 } catch (error: Error) {
                     return {status: BAD_REQUEST, body: "{\"status\":" + BAD_REQUEST + "}"};
                 }
-                var status: int = receive(code, userSession);
+                var status: int = progress != null ? receiveStatus(code, progress, reason) : receive(code, userSession, accountId);
                 return {status: status, body: "{\"status\":" + status + "}"};
             }
 
@@ -276,12 +289,8 @@ package org.mineap.nndd.server {
             }
         }
 
-        /**
-         * 拡張から送られてきた値を処理する。
-         *
-         * @return HTTP ステータスコード
-         */
-        public function receive(code: String, userSession: String): int {
+        /** コードを確かめる。正しければ ACCEPTED を返す */
+        private function checkCode(code: String): int {
             if (this._code == null) {
                 return NOT_WAITING;
             }
@@ -293,6 +302,28 @@ package org.mineap.nndd.server {
                 LogManager.instance.addLog("ブラウザ拡張からのログイン:ペアリングコードが一致しません(" + this._failCount + "/" + MAX_FAILS + ")");
                 return WRONG_CODE;
             }
+            return ACCEPTED;
+        }
+
+        /** NNDD-RE からの途中経過。コードは使い切らない */
+        private function receiveStatus(code: String, status: String, error: String): int {
+            var result: int = checkCode(code);
+            if (result == ACCEPTED && this._onStatus != null) {
+                this._onStatus(status, error);
+            }
+            return result;
+        }
+
+        /**
+         * 送られてきた値を処理する。
+         *
+         * @return HTTP ステータスコード
+         */
+        public function receive(code: String, userSession: String, accountId: String = null): int {
+            var result: int = checkCode(code);
+            if (result != ACCEPTED) {
+                return result;
+            }
 
             var session: String = Login.normalizeUserSession(userSession);
             if (session == null) {
@@ -303,9 +334,10 @@ package org.mineap.nndd.server {
             var callback: Function = this._onReceived;
             this._code = null;
             this._onReceived = null;
-            LogManager.instance.addLog("ブラウザ拡張から user_session を受信");
+            this._onStatus = null;
+            LogManager.instance.addLog((accountId != null ? "NNDD-RE" : "ブラウザ拡張") + "から user_session を受信");
             if (callback != null) {
-                callback(session);
+                callback(session, accountId != null && /^\d+$/.test(accountId) ? accountId : null);
             }
             return ACCEPTED;
         }
