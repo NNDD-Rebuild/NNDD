@@ -326,6 +326,15 @@ package org.mineap.nndd.player {
             this.playerHistoryManager = new PlayerHistoryManager();
         }
 
+        /** 再生中の動画をライブラリで探すための鍵 */
+        private function get playingVideoKey(): String {
+            if (!isStreamingPlay && !_isDmsTempFile(this.source) && this.source != null && this.source.indexOf("file:") == 0) {
+                return LibraryUtil.getVideoKey(this.source);
+            }
+            // ストリーミングのときはタイトルから取る
+            return LibraryUtil.getVideoKey(this.videoPlayer.title);
+        }
+
         /**
          * デストラクタという名前だがController再利用のためのクリーンアップを行う
          * Comments、NgListにnullを代入してGCを助けます。
@@ -573,7 +582,7 @@ package org.mineap.nndd.player {
             }
 
             /* 動画の再生時にコメント・ニコ割を更新するかどうか */
-            if (!isStreamingPlay && this.videoInfoView.isRenewCommentEachPlay) {
+            if (!isStreamingPlay && !_isDmsTempFile(videoPath) && this.videoInfoView.isRenewCommentEachPlay) {
                 //ストリーミング再生じゃない時は更新を試みる
 
                 logManager.addLog(Message.START_PLAY_EACH_COMMENT_DOWNLOAD);
@@ -690,7 +699,7 @@ package org.mineap.nndd.player {
                 } else {
                     setInfo(videoPath, thumbInfoPath, false);
 
-                    var nnddVideo: NNDDVideo = libraryManager.isExist(PathMaker.getVideoID(videoPath));
+                    var nnddVideo: NNDDVideo = libraryManager.isExist(LibraryUtil.getVideoKey(videoPath));
 
                     if (nnddVideo != null) {
                         videoInfoView.image_thumbImg.source = PathMaker.decodeUrl(nnddVideo.thumbUrl);
@@ -717,7 +726,7 @@ package org.mineap.nndd.player {
 
                 }
 
-                var video: NNDDVideo = libraryManager.isExist(LibraryUtil.getVideoKey(_videoID));
+                var video: NNDDVideo = libraryManager.isExist(playingVideoKey);
                 if (video != null) {
                     HistoryManager.instance.addVideoByNNDDVideo(video);
                 } else {
@@ -1298,6 +1307,11 @@ package org.mineap.nndd.player {
             if (this.isPlayListingPlay) {
                 this.playingIndex = playListIndex;
             }
+        }
+
+        /** 最後まで取得してから再生しているときの一時ファイルかどうか */
+        private function _isDmsTempFile(url: String): Boolean {
+            return url != null && url.indexOf("/dms_stream_") != -1;
         }
 
         public function isDmsPlaying(): Boolean {
@@ -2785,7 +2799,7 @@ package org.mineap.nndd.player {
         private function videoPlayCompleteWaitHandler(event: TimerEvent): void {
             if (!isCounted) {
                 //再生回数を加算
-                var videoId: String = LibraryUtil.getVideoKey(this.videoPlayer.title);
+                var videoId: String = playingVideoKey;
                 if (videoId != null) {
                     addVideoPlayCount(videoId, true);
                 }
@@ -2921,11 +2935,7 @@ package org.mineap.nndd.player {
         private function movieClipPlayCompleteWaitHandler(event: TimerEvent): void {
             if (!isCounted) {
                 //再生回数を加算
-                var videoId: String = LibraryUtil.getVideoKey(this.source);
-                if (videoId == null) {
-                    //ストリーミングのときはタイトルから取る
-                    videoId = LibraryUtil.getVideoKey(this.videoPlayer.title);
-                }
+                var videoId: String = playingVideoKey;
                 if (videoId != null) {
                     addVideoPlayCount(videoId, true);
                 }
@@ -3084,7 +3094,7 @@ package org.mineap.nndd.player {
 
             if (!isCounted && commentTimerVpos > 10000) {
                 //再生回数を加算
-                var videoId: String = LibraryUtil.getVideoKey(this.videoPlayer.title);
+                var videoId: String = playingVideoKey;
                 if (videoId != null) {
                     addVideoPlayCount(videoId, false);
                 }

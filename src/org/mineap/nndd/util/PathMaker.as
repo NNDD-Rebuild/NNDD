@@ -488,21 +488,23 @@ package org.mineap.nndd.util {
          *
          */
         public static function getVideoID(videoTitle: String): String {
-            //videoPathからVideoIDを抽出
-            var pattern: RegExp = new RegExp(VideoTypeUtil.VIDEO_ID_SEARCH_PATTERN_STRING, "ig");
-            var index: int = videoTitle.lastIndexOf("/");
-            var array: Array = null;
-            if (index != -1) {
-                array = videoTitle.substring(videoTitle.lastIndexOf("/")).match(pattern);
-            } else {
-                array = videoTitle.match(pattern);
-            }
-            if (array != null && array.length >= 1) {
-                var videoID: String = array[array.length - 1];
-                return videoID;
-            } else {
+            if (videoTitle == null) {
                 return null;
             }
+
+            //videoPathからVideoIDを抽出
+            var pattern: RegExp = new RegExp(VideoTypeUtil.VIDEO_ID_SEARCH_PATTERN_STRING, "ig");
+            if (videoTitle.indexOf("http") != 0) {
+                // 「旅行 2024」のような題名の数字を動画IDと間違えないよう、数字だけのIDは [1173108780] の形か、それだけのときに限る
+                pattern = new RegExp(VideoTypeUtil.VIDEO_ID_WITHOUT_NUMONLY_SEARCH_PATTERN_STRING +
+                                     "|\\[\\d{10,}\\]|^/?(\\d{3,}|\\d{10,}\\.[a-z0-9]+)$", "ig");
+            }
+
+            var array: Array = videoTitle.substring(videoTitle.lastIndexOf("/") + 1).match(pattern);
+            if (array != null && array.length >= 1) {
+                return String(array[array.length - 1]).replace(/^\[|\]$|\.[a-z0-9]+$/ig, "");
+            }
+            return null;
         }
 
         /**

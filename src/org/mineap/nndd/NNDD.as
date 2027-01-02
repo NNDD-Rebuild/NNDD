@@ -7978,7 +7978,7 @@ private function historyItemDoubleClickEventHandler(event: ListEvent): void {
         if (isDoubleClickOnVideoPlay) {
             var nnddVideo: NNDDVideo = null;
             if (isPrecedenceDownloadedVideo) {
-                var videoId: String = PathMaker.getVideoID(mUrl);
+                var videoId: String = LibraryUtil.getVideoKey(mUrl);
                 nnddVideo = libraryManager.isExistByVideoId(videoId);
             }
             if (nnddVideo == null) {

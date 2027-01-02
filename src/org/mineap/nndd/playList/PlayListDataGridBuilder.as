@@ -31,7 +31,7 @@ package org.mineap.nndd.playList {
                 var pubDate: String = "-";
                 var playCount: Number = 0;
                 var status: String = "";
-                var tempVideo: NNDDVideo = libraryManager.isExist(PathMaker.getVideoID(video.getDecodeUrl()));
+                var tempVideo: NNDDVideo = libraryManager.isExist(video.key);
                 var time: Number = 0;
 
                 if (tempVideo != null) {

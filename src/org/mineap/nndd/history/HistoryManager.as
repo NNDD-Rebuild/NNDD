@@ -177,8 +177,7 @@ package org.mineap.nndd.history {
             for (var i: int = 0; i < historyProvider.length; i++) {
                 var historyItem: XML = <historyItem/>;
 
-                var videoName: String = historyProvider[i].dataGridColumn_videoName;
-                var videoId: String = PathMaker.getVideoID(videoName);
+                var videoId: String = LibraryUtil.getVideoKey(historyProvider[i].dataGridColumn_url);
                 var video: NNDDVideo = null;
 
                 if (videoId != null) {
@@ -302,7 +301,7 @@ package org.mineap.nndd.history {
         public function refresh(): void {
             for (var i: int = 0; i < historyProvider.length; i++) {
 
-                var videoId: String = LibraryUtil.getVideoKey(historyProvider[i].dataGridColumn_videoName);
+                var videoId: String = LibraryUtil.getVideoKey(historyProvider[i].dataGridColumn_url);
                 var video: NNDDVideo = null;
                 if (videoId != null) {
                     video = libraryManager.isExist(videoId);

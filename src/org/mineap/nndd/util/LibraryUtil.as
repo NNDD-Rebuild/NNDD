@@ -21,19 +21,16 @@ package org.mineap.nndd.util {
          */
         public static function getVideoKey(videoTitle: String): String {
             var videoId: String = PathMaker.getVideoID(videoTitle);
-            if (videoId == null) {
-                videoId = videoTitle;
-                var index: int = videoTitle.lastIndexOf("/");
-                if (index != -1) {
-                    videoId = videoTitle.substring(index + 1);
-                }
-                //拡張子を取り除く
-                index = videoId.lastIndexOf(".");
-                if (index != -1) {
-                    videoId = videoId.substring(0, index);
-                }
+            if (videoId != null) {
+                return videoId;
             }
-            return videoId;
+            if (videoTitle.indexOf("/") != -1) {
+                // IDの無い動画は、別のフォルダの同名の動画と区別できるように、パスで見分ける
+                return PathMaker.decodeUrl(videoTitle).toLowerCase();
+            }
+            //拡張子を取り除く
+            var index: int = videoTitle.lastIndexOf(".");
+            return index != -1 ? videoTitle.substring(0, index) : videoTitle;
         }
 
     }

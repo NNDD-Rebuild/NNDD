@@ -13,6 +13,11 @@ package org.mineap.nndd.library.sqlite.dao {
      */
     public class VersionDao {
 
+        /** テーブルの構造の版を記録する行 */
+        public static const ID_TABLE: int = 0;
+        /** 動画の鍵の規則の版を記録する行 */
+        public static const ID_KEY_RULE: int = 1;
+
         private static const dao: VersionDao = new VersionDao();
 
         private var _stmt: SQLStatement;
@@ -41,14 +46,14 @@ package org.mineap.nndd.library.sqlite.dao {
          * @param version
          *
          */
-        public function insertVersion(version: String): Boolean {
+        public function insertVersion(version: String, id: int = ID_TABLE): Boolean {
             try {
 
                 this._stmt = new SQLStatement();
                 this._stmt.sqlConnection = DbAccessHelper.instance.connection;
                 this._stmt.text = Queries.INSERT_VERSION;
 
-                this._stmt.parameters[":id"] = 0;
+                this._stmt.parameters[":id"] = id;
                 this._stmt.parameters[":version"] = version;
 
                 this._stmt.execute();
@@ -68,14 +73,14 @@ package org.mineap.nndd.library.sqlite.dao {
          * @return
          *
          */
-        public function updateVersion(version: String): Boolean {
+        public function updateVersion(version: String, id: int = ID_TABLE): Boolean {
             try {
 
                 this._stmt = new SQLStatement();
                 this._stmt.sqlConnection = DbAccessHelper.instance.connection;
                 this._stmt.text = Queries.UPDATE_VERSION;
 
-                this._stmt.parameters[":id"] = 0;
+                this._stmt.parameters[":id"] = id;
                 this._stmt.parameters[":version"] = version;
 
                 this._stmt.execute();
@@ -94,14 +99,14 @@ package org.mineap.nndd.library.sqlite.dao {
          * @return
          *
          */
-        public function selectVersion(): String {
+        public function selectVersion(id: int = ID_TABLE): String {
             try {
 
                 this._stmt = new SQLStatement();
                 this._stmt.sqlConnection = DbAccessHelper.instance.connection;
                 this._stmt.text = Queries.SELECT_VERSION_BY_ID;
 
-                this._stmt.parameters[":id"] = 0;
+                this._stmt.parameters[":id"] = id;
 
                 this._stmt.execute();
 

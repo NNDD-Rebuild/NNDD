@@ -296,7 +296,30 @@ package org.mineap.nndd.library.sqlite {
                     });
                 }
             }
+            if (!isConvertFromXML && !isConvertFromDB) {
+                renewKeys();
+            }
+
             return result;
+        }
+
+        /** 動画を探すための鍵の作り方が変わっていれば、登録済みの動画の鍵を付け直す */
+        private function renewKeys(): void {
+            var oldVersion: String = VersionDao.instance.selectVersion(VersionDao.ID_KEY_RULE);
+            if (oldVersion == DbAccessHelper.keyRuleVersion) {
+                return;
+            }
+            try {
+                _logger.addLog("動画の鍵を付け直しました:" + NNDDVideoDao.instance.renewKeys() + " 件");
+                if (oldVersion == null) {
+                    VersionDao.instance.insertVersion(DbAccessHelper.keyRuleVersion, VersionDao.ID_KEY_RULE);
+                } else {
+                    VersionDao.instance.updateVersion(DbAccessHelper.keyRuleVersion, VersionDao.ID_KEY_RULE);
+                }
+            } catch (error: Error) {
+                trace(error.getStackTrace());
+                _logger.addLog("動画の鍵の付け直しに失敗:" + error);
+            }
         }
 
         /**

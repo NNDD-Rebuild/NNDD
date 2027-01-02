@@ -10,6 +10,8 @@ package org.mineap.nndd.library.sqlite.dao {
     import org.mineap.nndd.model.NNDDFile;
     import org.mineap.nndd.model.NNDDVideo;
     import org.mineap.nndd.model.TagString;
+    import org.mineap.nndd.util.LibraryUtil;
+    import org.mineap.nndd.util.PathMaker;
 
     /**
      *
@@ -651,6 +653,44 @@ package org.mineap.nndd.library.sqlite.dao {
                 DbAccessHelper.instance.connection.rollback();
             }
             return false;
+        }
+
+        /**
+         * すべての動画の鍵を、今の LibraryUtil.getVideoKey() の規則に合わせて付け直します。
+         * @return 付け直した動画の数
+         */
+        public function renewKeys(): int {
+            var count: int = 0;
+            DbAccessHelper.instance.connection.begin();
+            try {
+                this._stmt = new SQLStatement();
+                this._stmt.sqlConnection = DbAccessHelper.instance.connection;
+                this._stmt.text = Queries.SELECT_NNDDVIDEO_ALL;
+                this._stmt.execute();
+                for each(var object: Object in this._stmt.getResult().data) {
+                    var key: String = LibraryUtil.getVideoKey(PathMaker.decodeUrl(object.uri));
+                    if (key == object.key) {
+                        continue;
+                    }
+                    try {
+                        var stmt: SQLStatement = new SQLStatement();
+                        stmt.sqlConnection = DbAccessHelper.instance.connection;
+                        stmt.text = Queries.UPDATE_NNDDVIDEO_KEY;
+                        stmt.parameters[":key"] = key;
+                        stmt.parameters[":id"] = object.id;
+                        stmt.execute();
+                        count++;
+                    } catch (error: SQLError) {
+                        // 同じ鍵の動画が既にある。次にライブラリを更新したときに整理される
+                        LogManager.instance.addLog("動画の鍵を変更できませんでした:" + object.uri + ":" + error);
+                    }
+                }
+                DbAccessHelper.instance.connection.commit();
+            } catch (error: Error) {
+                DbAccessHelper.instance.connection.rollback();
+                throw error;
+            }
+            return count;
         }
 
         /**

@@ -13,6 +13,7 @@ package org.mineap.nndd.downloadedList {
     import org.mineap.nndd.model.NNDDVideo;
     import org.mineap.nndd.model.VideoType;
     import org.mineap.nndd.util.DateUtil;
+    import org.mineap.nndd.util.LibraryUtil;
     import org.mineap.nndd.util.PathMaker;
 
     /**
@@ -310,7 +311,7 @@ package org.mineap.nndd.downloadedList {
                 if (myFile.exists) {
 
                     var decodedUrl: String = PathMaker.decodeUrl(myFile.url);
-                    var video: NNDDVideo = libraryManager.isExist(PathMaker.getVideoID(decodedUrl));
+                    var video: NNDDVideo = libraryManager.isExist(LibraryUtil.getVideoKey(decodedUrl));
                     var status: String = "";
                     var thumbUrl: String = "";
                     var playCount: Number = 0;
@@ -490,7 +491,7 @@ package org.mineap.nndd.downloadedList {
                 for (var i: int = 0; i < iSize; i++) {
                     var existCount: int = 0;
                     var videoName: String = downloadedListArray[i].dataGridColumn_videoName;
-                    var videoId: String = PathMaker.getVideoID(videoName);
+                    var videoId: String = LibraryUtil.getVideoKey(downloadedListArray[i].dataGridColumn_videoPath);
 
                     var video: NNDDVideo = libraryManager.isExist(videoId);
 

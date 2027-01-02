@@ -16,6 +16,9 @@ package org.mineap.nndd.library.sqlite {
 
         public static const version: String = "2";
 
+        /** LibraryUtil.getVideoKey() の規則の版。規則を変えたら増やすと、登録済みの動画の鍵が付け直される */
+        public static const keyRuleVersion: String = "2";
+
         private var _connection: SQLConnection;
         private var _stmt: SQLStatement;
 
