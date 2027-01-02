@@ -536,36 +536,16 @@ private function loginFail(event: ErrorEvent): void {
 
 private function removePass(): void {
 
-    var temp: Error = null;
     try {
+        // ほかの項目 (user_session、予約の設定) が同じ領域にあるので、ふだんは reset() で全体を消してはいけない
         EncryptedLocalStore.removeItem("password");
     } catch (error: Error) {
         trace(error.getStackTrace());
-        temp = error;
-    }
-
-    if (temp != null) {
-        var message: String = Message.M_PASSWORD_CAN_NOT_SAVE + "\n" + temp;
+        // 領域が壊れていて、どの項目も使えない
+        EncryptedLocalStore.reset();
+        var message: String = Message.M_PASSWORD_CAN_NOT_SAVE + "\n" + error;
         logManager.addLog(message);
         Alert.show(message, Message.M_ERROR);
-    }
-
-    // reset() は保存済みの全項目を消すので、user_session は退避して書き戻す
-    var keptSession: ByteArray = null;
-    try {
-        keptSession = EncryptedLocalStore.getItem("userSession");
-    } catch (error: Error) {
-        trace(error.getStackTrace());
-    }
-
-    EncryptedLocalStore.reset();
-
-    if (keptSession != null) {
-        try {
-            EncryptedLocalStore.setItem("userSession", keptSession);
-        } catch (error: Error) {
-            trace(error.getStackTrace());
-        }
     }
 
 }

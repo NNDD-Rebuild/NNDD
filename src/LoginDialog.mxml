@@ -106,9 +106,15 @@
                 Alert.show("パスワードの読み込みに失敗しました。\n\n" + error, Message.ERROR);
 
                 try {
-                    EncryptedLocalStore.reset();
+                    EncryptedLocalStore.removeItem("password");
                 } catch (error: Error) {
                     trace(error);
+                    // 領域が壊れていて、どの項目も使えない
+                    try {
+                        EncryptedLocalStore.reset();
+                    } catch (resetError: Error) {
+                        trace(resetError);
+                    }
                 }
                 isStorePass = false;
                 isAutoLogin = false;
