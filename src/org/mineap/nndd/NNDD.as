@@ -1554,7 +1554,11 @@ private function playAllMenuItemHandler(event: ContextMenuEvent): void {
                         url = array[i].dataGridColumn_videoUrl;
                     }
                 } else {
-                    url = array[i].videoPath;
+                    // 保存済みのときは、検索では videoPath、ランキングでは downloadedItemUrl にパスが入る
+                    url = array[i].dataGridColumn_videoPath;
+                    if (url == null || url == "") {
+                        url = array[i].dataGridColumn_downloadedItemUrl;
+                    }
                     if (url == null || url == "") {
                         url = array[i].dataGridColumn_nicoVideoUrl;
                     }

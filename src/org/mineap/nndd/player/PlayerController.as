@@ -183,6 +183,8 @@ package org.mineap.nndd.player {
         private var _dmsTempFile: File = null;
         private var _dmsVideoTitle: String = null;
         private var _dmsComments: Comments = null;
+        /** プレイリストから再生しているときだけ {playList: PlayList, index: int} */
+        private var _dmsPlayList: Object = null;
         private var _suppressDmsStop: Boolean = false;
 
         /** 再生を始めるまでにためておく長さ(秒) */
@@ -976,7 +978,13 @@ package org.mineap.nndd.player {
          *
          * セグメントを順に復号して1本のMP4にまとめる処理は、動画のダウンロードと共通(DmsHlsDownloader)。
          */
-        private function _playDmsStream(masterUrl: String, videoTitle: String, comments: Comments): void {
+        private function _playDmsStream(
+            masterUrl: String,
+            videoTitle: String,
+            comments: Comments,
+            playList: PlayList,
+            playListIndex: int
+        ): void {
             LogManager.instance.addLog("DMS stream: ストリーミング用ダウンロード開始");
             stopDmsStream();
 
@@ -984,7 +992,7 @@ package org.mineap.nndd.player {
                 videoPlayer.label_downloadStatus.text = "バッファ中...";
             }
 
-            this.isPlayListingPlay = false;
+            _setDmsPlayList(playList, playListIndex);
             _dmsVideoTitle = videoTitle;
             _dmsComments = comments;
             _isDmsPlaying = true;
@@ -1096,21 +1104,8 @@ package org.mineap.nndd.player {
             LogManager.instance.addLog(
                 "DMS stream: 取得の途中で再生開始 " + int(_dmsLoadedSeconds) + "/" + int(_dmsDuration) + "秒"
             );
-            this.isPlayListingPlay = false;
             _isDmsProgressive = true;
-            _suppressDmsStop = true;
-            this.init(
-                _dmsLocalServer.videoUrl,
-                WINDOW_TYPE_FLV,
-                _dmsComments,
-                libraryManager.tempDir.url + "/nndd[ThumbInfo].xml",
-                true,
-                true,
-                _dmsVideoTitle,
-                false,
-                _dmsVideoTitle
-            );
-            _suppressDmsStop = false;
+            _initDms(_dmsLocalServer.videoUrl, true);
             // ローカルサーバーの動画は1回しか取得できない。停止した後の再生では、動画ページから取得し直す
             this.source = "http://www.nicovideo.jp/watch/" + PathMaker.getVideoID(_dmsVideoTitle);
             videoInfoView.videoServerUrl = "https://delivery.domand.nicovideo.jp";
@@ -1255,20 +1250,54 @@ package org.mineap.nndd.player {
         private function _beginDmsPlayback(): void {
             var fileUrl: String = _dmsFileUrl();
             LogManager.instance.addLog("DMS stream: バッファ確保完了、再生開始 size=" + _dmsTempFile.size + " url=" + fileUrl);
-            this.isPlayListingPlay = false;
+            // 完全なローカルMP4なのでストリーミング扱いにしない (seek等は通常経路)
+            _initDms(fileUrl, false);
+        }
+
+        private function _initDms(url: String, isStreaming: Boolean): void {
             _suppressDmsStop = true;
-            this.init(
-                fileUrl,
-                WINDOW_TYPE_FLV,
-                _dmsComments,
-                libraryManager.tempDir.url + "/nndd[ThumbInfo].xml",
-                true,
-                false, // 完全なローカルMP4なのでストリーミング扱いにしない (seek等は通常経路)
-                _dmsVideoTitle,
-                false,
-                _dmsVideoTitle
-            );
+            if (_dmsPlayList != null) {
+                var urls: Array = new Array();
+                var names: Array = new Array();
+                for each (var item: NNDDVideo in _dmsPlayList.playList.items) {
+                    urls.push(item.getDecodeUrl());
+                    names.push(item.videoName);
+                }
+                this.initWithPlayList(
+                    url,
+                    WINDOW_TYPE_FLV,
+                    _dmsComments,
+                    urls,
+                    names,
+                    _dmsPlayList.playList.name,
+                    _dmsPlayList.index,
+                    true,
+                    isStreaming,
+                    libraryManager.tempDir.url + "/nndd.flv",
+                    _dmsVideoTitle
+                );
+            } else {
+                this.init(
+                    url,
+                    WINDOW_TYPE_FLV,
+                    _dmsComments,
+                    libraryManager.tempDir.url + "/nndd[ThumbInfo].xml",
+                    true,
+                    isStreaming,
+                    _dmsVideoTitle,
+                    false,
+                    _dmsVideoTitle
+                );
+            }
             _suppressDmsStop = false;
+        }
+
+        private function _setDmsPlayList(playList: PlayList, playListIndex: int): void {
+            this.isPlayListingPlay = playList != null && playListIndex != -1;
+            _dmsPlayList = this.isPlayListingPlay ? {playList: playList, index: playListIndex} : null;
+            if (this.isPlayListingPlay) {
+                this.playingIndex = playListIndex;
+            }
         }
 
         public function isDmsPlaying(): Boolean {
@@ -2808,9 +2837,12 @@ package org.mineap.nndd.player {
 
             /* 動画のリピートは無効 */
 
+            var hasNext: Boolean = isPlayListingPlay && (this.videoPlayer.videoInfoView.isRepeatAll() ||
+                                                         playingIndex < this.videoInfoView.getPlayList().length - 1);
+
             // ストリーミング再生は先頭に戻るだけ
             // それ以外のケースではクリーンアップしてしまってよい
-            if (this.isStreamingPlay) {
+            if (this.isStreamingPlay && !hasNext) {
                 this.pause();
                 this.seek(0);
             } else {
@@ -4748,7 +4780,7 @@ package org.mineap.nndd.player {
                     if (this.isHLS) {
                         if (url.match(new RegExp("https?://delivery\\.domand\\.nicovideo\\.jp")) != null) {
                             // DMS HLS → DmsHlsDownloaderで一時MP4化してローカル再生
-                            _playDmsStream(url, videoTitle, comments);
+                            _playDmsStream(url, videoTitle, comments, playList, playListIndex);
                         } else {
                             // 旧 DMC HLS → Flashls
                             this.isPlayListingPlay = false;
