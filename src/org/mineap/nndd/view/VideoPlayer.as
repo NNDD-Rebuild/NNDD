@@ -873,7 +873,6 @@ public function saveStore(): void {
         Alert.show(Message.M_CONF_FILE_IS_BROKEN, Message.M_ERROR);
         logManager.addLog(Message.FAIL_SAVE_CONF_FILE_FOR_VIDEO_PLAYER + ":" + Message.M_CONF_FILE_IS_BROKEN + ":" +
                           ConfigManager.getInstance().confFileNativePath + ":" + error);
-        EncryptedLocalStore.reset();
         trace(error.getStackTrace());
     }
 

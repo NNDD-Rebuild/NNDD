@@ -6809,12 +6809,17 @@ private function myListRenewButtonClicked(event: Event, addMode: Boolean = false
                         var title: String = myListBuilder.title + " [" + myListBuilder.creator + "]";
 
                         if (isSaveMyListHistory) {
-                            MyListHistoryManager.instace.addHistory(new MyList(
-                                url,
-                                title,
-                                false
-                            ));
-                            refreshMyListHistoryComboBox();
+                            try {
+                                MyListHistoryManager.instace.addHistory(new MyList(
+                                    url,
+                                    title,
+                                    false
+                                ));
+                                refreshMyListHistoryComboBox();
+                            } catch (error: Error) {
+                                trace(error.getStackTrace());
+                                logManager.addLog("マイリストの閲覧履歴を保存できませんでした:" + error);
+                            }
                         }
 
                         textArea_myList.text = HtmlUtil.convertSpecialCharacterNotIncludedString(text);

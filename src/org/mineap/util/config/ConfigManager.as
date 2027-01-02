@@ -53,7 +53,12 @@ package org.mineap.util.config {
             for (var key: String in this._map) {
                 var value: String = this._map[key];
                 if (value != null) {
-                    this._configIO.setValue(key, value);
+                    try {
+                        this._configIO.setValue(key, value);
+                    } catch (error: Error) {
+                        // 1つの項目が原因で、ほかの設定まで保存できなくなるのを防ぐ
+                        trace(key + ":" + error.getStackTrace());
+                    }
                 }
             }
 

@@ -58,17 +58,12 @@ package org.mineap.util.config {
          */
         public function setValue(name: String, value: String): void {
 
-            var item: String = new String("<" + name + ">" + value + "</" + name + ">");
+            var item: XML = <{name}/>;
+            // XML として組み立てず、文字として入れる。「<」などは、書き出すときにエスケープされる
+            item.appendChild(value);
 
-            var xmlList: XMLList = this._confXML.child(name);
-            if (xmlList != null && xmlList.length() > 0) {
-                if (xmlList[0] != null && xmlList[0] != undefined) {
-                    this._confXML.replace(name, XML(item));
-                    return;
-                }
-            }
-
-            this._confXML.appendChild(XML(item));
+            delete this._confXML[name];
+            this._confXML.appendChild(item);
         }
 
         /**
