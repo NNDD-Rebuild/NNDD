@@ -1696,8 +1696,8 @@ private function invokeEventHandler(event: InvokeEvent): void {
                 var file: File = new File(arg1);
                 if (file.exists) {
 //					this.isArgumentBoot = true;
-                    this.playingVideoPath = decodeURIComponent(file.nativePath);
-                    playMovie(decodeURIComponent(file.url), -1);
+                    this.playingVideoPath = PathMaker.decodeUrl(file.url);
+                    playMovie(PathMaker.decodeUrl(file.url), -1);
                 }
             } else if (arg1.match(/https?:\/\/www\.nicovideo\.jp\/watch\//)) {
                 // ニコ動
@@ -1758,7 +1758,7 @@ private function deleteVideo(urls: Array, indices: Array): void {
     if (!this.playListManager.isSelectedPlayList) {
         var fileNames: String = "";
         for (var j: int = 0; indices.length > j; j++) {
-            fileNames += "・" + urls[j].substring(urls[j].lastIndexOf("/") + 1) + "\n";
+            fileNames += "・" + PathMaker.decodeForDisplay(urls[j].substring(urls[j].lastIndexOf("/") + 1)) + "\n";
         }
 
         if (urls.length > 0) {
@@ -1777,7 +1777,7 @@ private function deleteVideo(urls: Array, indices: Array): void {
                                        var movieFile: File = new File(url);
 
                                        var nnddVideo: NNDDVideo = libraryManager.remove(LibraryUtil.getVideoKey(
-                                           decodeURIComponent(movieFile.url)), false);
+                                           PathMaker.decodeUrl(movieFile.url)), false);
                                        if (nndd == null) {
                                            logManager.addLog("指定された動画はNNDDの管理外です。:" + movieFile.nativePath);
                                        }
@@ -1796,8 +1796,8 @@ private function deleteVideo(urls: Array, indices: Array): void {
 
                                            //通常コメントを削除
                                            var commentFile: File = new File(PathMaker.createNomalCommentPathByVideoPath(
-                                               decodeURIComponent(url)));
-                                           failURL = decodeURIComponent(commentFile.url);
+                                               PathMaker.decodeUrl(url)));
+                                           failURL = PathMaker.decodeUrl(commentFile.url);
                                            if (commentFile.exists) {
                                                commentFile.moveToTrash();
                                                logManager.addLog(Message.DELETE_FILE + ":" + commentFile.nativePath);
@@ -1805,8 +1805,8 @@ private function deleteVideo(urls: Array, indices: Array): void {
 
                                            //投稿者コメントを削除
                                            var ownerCommentFile: File = new File(PathMaker.createOwnerCommentPathByVideoPath(
-                                               decodeURIComponent(url)));
-                                           failURL = decodeURIComponent(ownerCommentFile.url);
+                                               PathMaker.decodeUrl(url)));
+                                           failURL = PathMaker.decodeUrl(ownerCommentFile.url);
                                            if (ownerCommentFile.exists) {
                                                ownerCommentFile.moveToTrash();
                                                logManager.addLog(Message.DELETE_FILE + ":" +
@@ -1815,8 +1815,8 @@ private function deleteVideo(urls: Array, indices: Array): void {
 
                                            //サムネイル情報を削除
                                            var thmbInfoFile: File = new File(PathMaker.createThmbInfoPathByVideoPath(
-                                               decodeURIComponent(url)));
-                                           failURL = decodeURIComponent(thmbInfoFile.url);
+                                               PathMaker.decodeUrl(url)));
+                                           failURL = PathMaker.decodeUrl(thmbInfoFile.url);
                                            if (thmbInfoFile.exists) {
                                                thmbInfoFile.moveToTrash();
                                                logManager.addLog(Message.DELETE_FILE + ":" + thmbInfoFile.nativePath);
@@ -1824,8 +1824,8 @@ private function deleteVideo(urls: Array, indices: Array): void {
 
                                            //市場情報を削除
                                            var iChibaFile: File = new File(PathMaker.createNicoIchibaInfoPathByVideoPath(
-                                               decodeURIComponent(url)));
-                                           failURL = decodeURIComponent(iChibaFile.url);
+                                               PathMaker.decodeUrl(url)));
+                                           failURL = PathMaker.decodeUrl(iChibaFile.url);
                                            if (iChibaFile.exists) {
                                                iChibaFile.moveToTrash();
                                                logManager.addLog(Message.DELETE_FILE + ":" + iChibaFile.nativePath);
@@ -1833,8 +1833,8 @@ private function deleteVideo(urls: Array, indices: Array): void {
 
                                            //サムネイル画像を削除（あれば）
                                            var thumbImgFile: File = new File(PathMaker.createThumbImgFilePath(
-                                               decodeURIComponent(url)));
-                                           failURL = decodeURIComponent(thumbImgFile.url);
+                                               PathMaker.decodeUrl(url)));
+                                           failURL = PathMaker.decodeUrl(thumbImgFile.url);
                                            if (thumbImgFile.exists) {
                                                thumbImgFile.moveToTrash();
                                                logManager.addLog(Message.DELETE_FILE + ":" + thumbImgFile.nativePath);
@@ -1843,9 +1843,9 @@ private function deleteVideo(urls: Array, indices: Array): void {
                                            //ニコ割を削除
                                            while (true) {
                                                var file: File = new File(PathMaker.createNicowariPathByVideoPathAndNicowariVideoID(
-                                                   decodeURIComponent(url)));
+                                                   PathMaker.decodeUrl(url)));
                                                if (file.exists) {
-                                                   failURL = decodeURIComponent(file.url);
+                                                   failURL = PathMaker.decodeUrl(file.url);
                                                    file.moveToTrash();
                                                    logManager.addLog(Message.DELETE_FILE + ":" + file.nativePath);
                                                } else {
@@ -3882,7 +3882,7 @@ public function playMovie(url: String, startIndex: int, playList: PlayList = nul
                 var file: File = new File(url);
 
                 if (!file.exists) {
-                    var videoId: String = LibraryUtil.getVideoKey(decodeURIComponent(file.url));
+                    var videoId: String = LibraryUtil.getVideoKey(PathMaker.decodeUrl(file.url));
                     if (videoId != null) {
                         var video: NNDDVideo = libraryManager.isExist(videoId);
                         if (video != null) {
@@ -4071,7 +4071,7 @@ private function newCommentDownloadButtonClicked(isCommentOnly: Boolean = false)
                         renewDownloadManager.addEventListener(
                             RenewDownloadManager.PROCCESS_COMPLETE,
                             function (event: Event): void {
-                                filePath = decodeURIComponent(renewDownloadManager.savedVideoFile.url);
+                                filePath = PathMaker.decodeUrl(renewDownloadManager.savedVideoFile.url);
                                 var video: NNDDVideo = libraryManager.remove(
                                     LibraryUtil.getVideoKey(filePath),
                                     false
@@ -4371,7 +4371,7 @@ private function fileNameEdit(): void {
         return;
     }
     var file: File = item.file;
-    var url: String = decodeURIComponent(file.url);
+    var url: String = PathMaker.decodeUrl(file.url);
 
     if (url == null || url.length < -1 || libraryManager.libraryDir.url == new File(url).url) {
         return;
@@ -4450,7 +4450,7 @@ private function addDirectory(): void {
     var url: String = libraryManager.libraryDir.url;
     if (tree_library.selectedIndex > -1) {
         var tempFile: File = (tree_library.selectedItem as ITreeItem).file;
-        url = decodeURIComponent(tempFile.url);
+        url = PathMaker.decodeUrl(tempFile.url);
     }
     var pFile: File = new File(url);
     var array: Array = pFile.getDirectoryListing();
@@ -4496,7 +4496,7 @@ private function deleteDirectory(): void {
                 if (event.detail == Alert.YES) {
                     try {
 
-                        var url: String = decodeURIComponent(tempFile.url);
+                        var url: String = PathMaker.decodeUrl(tempFile.url);
                         var file: File = new File(url);
                         file.moveToTrash();
                         if (selectedItem != null) {
@@ -5797,11 +5797,11 @@ private function moveFile(oldFile: File, newFile: File, isSaveLibrary: Boolean):
             // 動画を実際に移動
             oldFile.moveTo(newFile);
         }
-        logManager.addLog(Message.MOVE_FILE + ":" + decodeURIComponent(oldFile.url) + " -> " +
-                          decodeURIComponent(newFile.url));
+        logManager.addLog(Message.MOVE_FILE + ":" + PathMaker.decodeUrl(oldFile.url) + " -> " +
+                          PathMaker.decodeUrl(newFile.url));
 
         //ライブラリを更新
-        var key: String = LibraryUtil.getVideoKey(decodeURIComponent(oldFile.url));
+        var key: String = LibraryUtil.getVideoKey(PathMaker.decodeUrl(oldFile.url));
         var video: NNDDVideo = null;
 
         //videoIDが無ければライブラリの管理対象にならない
@@ -5823,56 +5823,56 @@ private function moveFile(oldFile: File, newFile: File, isSaveLibrary: Boolean):
 
         //コメントも移動する
         oldFile.url = oldFile.url.substring(0, oldFile.url.lastIndexOf(".")) + ".xml";
-        var moveFileName: String = decodeURIComponent(oldFile.url);
+        var moveFileName: String = PathMaker.decodeUrl(oldFile.url);
         if (oldFile.exists) {
             newFile.url = newFile.url.substring(0, newFile.url.lastIndexOf(".")) + ".xml";
             if (newFile.exists) {
                 newFile.deleteFile();
             }
             oldFile.moveTo(newFile);
-            logManager.addLog(Message.MOVE_FILE + ":" + decodeURIComponent(oldFile.url) + " -> " +
-                              decodeURIComponent(newFile.url));
+            logManager.addLog(Message.MOVE_FILE + ":" + PathMaker.decodeUrl(oldFile.url) + " -> " +
+                              PathMaker.decodeUrl(newFile.url));
         }
 
         //投稿者コメントも移動する
         oldFile.url = oldFile.url.substring(0, oldFile.url.lastIndexOf(".")) + "[Owner].xml";
-        moveFileName = decodeURIComponent(oldFile.url);
+        moveFileName = PathMaker.decodeUrl(oldFile.url);
         if (oldFile.exists) {
             newFile.url = newFile.url.substring(0, newFile.url.lastIndexOf(".")) + "[Owner].xml";
             if (newFile.exists) {
                 newFile.deleteFile();
             }
             oldFile.moveTo(newFile);
-            logManager.addLog(Message.MOVE_FILE + ":" + decodeURIComponent(oldFile.url) + " -> " +
-                              decodeURIComponent(newFile.url));
+            logManager.addLog(Message.MOVE_FILE + ":" + PathMaker.decodeUrl(oldFile.url) + " -> " +
+                              PathMaker.decodeUrl(newFile.url));
         }
 
         //サムネイル情報も移動
         //アイドルマスター 伊織 Love You PV風‐ニコニコ動画(秋) - [sm5082988][ThumbInfo].xml
         oldFile.url = oldFile.url.substring(0, oldFile.url.lastIndexOf("Owner")) + "ThumbInfo].xml";
-        moveFileName = decodeURIComponent(oldFile.url);
+        moveFileName = PathMaker.decodeUrl(oldFile.url);
         if (oldFile.exists) {
             newFile.url = newFile.url.substring(0, newFile.url.lastIndexOf("Owner")) + "ThumbInfo].xml";
             if (newFile.exists) {
                 newFile.deleteFile();
             }
             oldFile.moveTo(newFile);
-            logManager.addLog(Message.MOVE_FILE + ":" + decodeURIComponent(oldFile.url) + " -> " +
-                              decodeURIComponent(newFile.url));
+            logManager.addLog(Message.MOVE_FILE + ":" + PathMaker.decodeUrl(oldFile.url) + " -> " +
+                              PathMaker.decodeUrl(newFile.url));
         }
 
         //市場情報も移動
         var iChibaOldFile: File = new File(oldFile.url.substring(0, oldFile.url.lastIndexOf("ThumbInfo")) +
                                            "IchibaInfo].html");
-        moveFileName = decodeURIComponent(iChibaOldFile.url);
+        moveFileName = PathMaker.decodeUrl(iChibaOldFile.url);
         if (iChibaOldFile.exists) {
             newFile.url = newFile.url.substring(0, newFile.url.lastIndexOf("ThumbInfo")) + "IchibaInfo].html";
             if (newFile.exists) {
                 newFile.deleteFile();
             }
             iChibaOldFile.moveTo(newFile);
-            logManager.addLog(Message.MOVE_FILE + ":" + decodeURIComponent(iChibaOldFile.url) + " -> " +
-                              decodeURIComponent(newFile.url));
+            logManager.addLog(Message.MOVE_FILE + ":" + PathMaker.decodeUrl(iChibaOldFile.url) + " -> " +
+                              PathMaker.decodeUrl(newFile.url));
         }
 
         //サムネ画像も移動
@@ -5881,7 +5881,7 @@ private function moveFile(oldFile: File, newFile: File, isSaveLibrary: Boolean):
         } catch (error: Error) {
             thumbImgFile = new File(oldFile.url.substring(0, oldFile.url.lastIndexOf("ThumbInfo")) + "ThumbImg].jpeg");
         }
-        moveFileName = decodeURIComponent(thumbImgFile.url);
+        moveFileName = PathMaker.decodeUrl(thumbImgFile.url);
         if (thumbImgFile.exists) {
             newFile.url = newFile.url.substring(0, newFile.url.lastIndexOf("/")) +
                           thumbImgFile.url.substring(thumbImgFile.url.lastIndexOf("/"));
@@ -5889,24 +5889,24 @@ private function moveFile(oldFile: File, newFile: File, isSaveLibrary: Boolean):
                 newFile.deleteFile();
             }
             thumbImgFile.moveTo(newFile);
-            logManager.addLog(Message.MOVE_FILE + ":" + decodeURIComponent(thumbImgFile.url) + " -> " +
-                              decodeURIComponent(newFile.url));
+            logManager.addLog(Message.MOVE_FILE + ":" + PathMaker.decodeUrl(thumbImgFile.url) + " -> " +
+                              PathMaker.decodeUrl(newFile.url));
 
             //ライブラリを更新
-            key = LibraryUtil.getVideoKey(decodeURIComponent(video.getDecodeUrl()));
+            key = LibraryUtil.getVideoKey(PathMaker.decodeUrl(video.getDecodeUrl()));
             var tempVideo: NNDDVideo = null;
 
             //ライブラリのVideoのサムネイル画像を更新
             if (key != null) {
                 tempVideo = libraryManager.isExist(key);
                 if (tempVideo != null) {
-                    tempVideo.thumbUrl = decodeURIComponent(newFile.url);
+                    tempVideo.thumbUrl = PathMaker.decodeUrl(newFile.url);
                     if (!libraryManager.update(tempVideo, false)) {
                         logManager.addLog("動画がすでに登録されています:" + tempVideo.getDecodeUrl());
                         trace("動画がすでに登録されている(サムネイル画像更新1)");
                     }
                 } else {
-                    video.thumbUrl = decodeURIComponent(newFile.url);
+                    video.thumbUrl = PathMaker.decodeUrl(newFile.url);
                     if (!libraryManager.add(video, false)) {
                         logManager.addLog("動画がすでに登録されています:" + video.getDecodeUrl());
                         trace("動画がすでに登録されている(サムネイル画像更新2)");
@@ -5916,24 +5916,24 @@ private function moveFile(oldFile: File, newFile: File, isSaveLibrary: Boolean):
         }
 
         //ニコ割も移動
-        var nicowariFile: File = new File(decodeURIComponent(oldFile.url).substring(
+        var nicowariFile: File = new File(PathMaker.decodeUrl(oldFile.url).substring(
             0,
-            decodeURIComponent(oldFile.url)
+            PathMaker.decodeUrl(oldFile.url)
                 .lastIndexOf("/")
         ));
         var myArray: Array = nicowariFile.getDirectoryListing();
-        var fileName: String = decodeURIComponent(oldFile.url).substring(
-            decodeURIComponent(oldFile.url)
+        var fileName: String = PathMaker.decodeUrl(oldFile.url).substring(
+            PathMaker.decodeUrl(oldFile.url)
                 .lastIndexOf("/") + 1,
-            decodeURIComponent(oldFile.url).lastIndexOf("[ThumbInfo]")
+            PathMaker.decodeUrl(oldFile.url).lastIndexOf("[ThumbInfo]")
         );
         for each(var file: File in myArray) {
             if (!file.isDirectory) {
                 var extensions: String = file.nativePath.substr(-4);
                 if (extensions == ".swf") {
-                    if ((decodeURIComponent(file.url).indexOf(fileName) != -1) &&
-                        decodeURIComponent(file.url).match(/\[Nicowari\]/)) {
-                        moveFileName = decodeURIComponent(file.url);
+                    if ((PathMaker.decodeUrl(file.url).indexOf(fileName) != -1) &&
+                        PathMaker.decodeUrl(file.url).match(/\[Nicowari\]/)) {
+                        moveFileName = PathMaker.decodeUrl(file.url);
                         newFile.url = newFile.url.substring(0, newFile.url.lastIndexOf("/")) +
                                       file.url.substring(file.url.lastIndexOf("/"));
                         if (file.exists) {
@@ -5941,8 +5941,8 @@ private function moveFile(oldFile: File, newFile: File, isSaveLibrary: Boolean):
                                 newFile.deleteFile();
                             }
                             file.moveTo(newFile);
-                            logManager.addLog(Message.MOVE_FILE + ":" + decodeURIComponent(oldFile.url) + " -> " +
-                                              decodeURIComponent(newFile.url));
+                            logManager.addLog(Message.MOVE_FILE + ":" + PathMaker.decodeUrl(oldFile.url) + " -> " +
+                                              PathMaker.decodeUrl(newFile.url));
                         }
                     }
                 }
@@ -5954,9 +5954,9 @@ private function moveFile(oldFile: File, newFile: File, isSaveLibrary: Boolean):
         }
 
     } catch (error: Error) {
-        logManager.addLog(error + ":" + moveFile + "->" + decodeURIComponent(newFile.url) + "\n" +
+        logManager.addLog(error + ":" + moveFile + "->" + PathMaker.decodeUrl(newFile.url) + "\n" +
                           error.getStackTrace());
-        trace(error + ":" + moveFile + "->" + decodeURIComponent(newFile.url) + "\n" + error.getStackTrace());
+        trace(error + ":" + moveFile + "->" + PathMaker.decodeUrl(newFile.url) + "\n" + error.getStackTrace());
 //		throw error;
     }
 }

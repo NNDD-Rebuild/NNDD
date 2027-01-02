@@ -14,6 +14,25 @@ package org.mineap.nndd.util {
     public class PathMaker {
 
         /**
+         * URL を読める形に戻す。「%」と「#」だけは %25 と %23 のまま残す。
+         * 戻してしまうと、File が「%」や「#」から後ろを切り捨て、もう一度戻したときに例外になるため。
+         * 何度通しても結果は変わらない。画面に出す名前には decodeForDisplay() を使う。
+         */
+        public static function decodeUrl(url: String): String {
+            return decodeForDisplay(url).replace(/%/g, "%25").replace(/#/g, "%23");
+        }
+
+        /** URL やその一部を、画面に出すために完全に戻す。URL として読めないときは、そのまま返す */
+        public static function decodeForDisplay(url: String): String {
+            try {
+                return decodeURIComponent(url);
+            } catch (error: URIError) {
+                trace(error);
+            }
+            return url;
+        }
+
+        /**
          * コンストラクタ
          *
          */
@@ -63,12 +82,12 @@ package org.mineap.nndd.util {
                 var fileArray: Array = rootDir.getDirectoryListing();
                 var pattern: RegExp = new RegExp(".*[^(Owner)&^(ThumbInfo)]\\.xml");
                 for each(var tempFile: File in fileArray) {
-                    var tempPath: String = decodeURIComponent(tempFile.url).substring(decodeURIComponent(tempFile.url)
+                    var tempPath: String = decodeUrl(tempFile.url).substring(decodeUrl(tempFile.url)
                                                                                           .lastIndexOf("/") + 1);
                     var array: Array = tempPath.match(pattern);
                     if (array != null && array.length >= 1) {
                         if ((array[array.length - 1] as String).indexOf(videoID) != -1) {
-                            return decodeURIComponent(tempFile.url);
+                            return decodeUrl(tempFile.url);
                         }
                     }
                 }
@@ -122,12 +141,12 @@ package org.mineap.nndd.util {
                 var fileArray: Array = rootDir.getDirectoryListing();
                 var pattern: RegExp = new RegExp(".*\\[Owner]\\.xml");
                 for each(var tempFile: File in fileArray) {
-                    var tempPath: String = decodeURIComponent(tempFile.url).substring(decodeURIComponent(tempFile.url)
+                    var tempPath: String = decodeUrl(tempFile.url).substring(decodeUrl(tempFile.url)
                                                                                           .lastIndexOf("/"));
                     var array: Array = tempPath.match(pattern);
                     if (array != null && array.length >= 1) {
                         if ((array[array.length - 1] as String).indexOf(videoID) != -1) {
-                            return decodeURIComponent(tempFile.url);
+                            return decodeUrl(tempFile.url);
                         }
                     }
                 }
@@ -181,12 +200,12 @@ package org.mineap.nndd.util {
                 var fileArray: Array = rootDir.getDirectoryListing();
                 var pattern: RegExp = new RegExp(".*\\[ThumbInfo]\\.xml");
                 for each(var tempFile: File in fileArray) {
-                    var tempPath: String = decodeURIComponent(tempFile.url).substring(decodeURIComponent(tempFile.url)
+                    var tempPath: String = decodeUrl(tempFile.url).substring(decodeUrl(tempFile.url)
                                                                                           .lastIndexOf("/"));
                     var array: Array = tempPath.match(pattern);
                     if (array != null && array.length >= 1) {
                         if ((array[array.length - 1] as String).indexOf(videoID) != -1) {
-                            return decodeURIComponent(tempFile.url);
+                            return decodeUrl(tempFile.url);
                         }
                     }
                 }
@@ -241,12 +260,12 @@ package org.mineap.nndd.util {
                 var fileArray: Array = rootDir.getDirectoryListing();
                 var pattern: RegExp = new RegExp(".*\\[IchibaInfo]\\.html");
                 for each(var tempFile: File in fileArray) {
-                    var tempPath: String = decodeURIComponent(tempFile.url).substring(decodeURIComponent(tempFile.url)
+                    var tempPath: String = decodeUrl(tempFile.url).substring(decodeUrl(tempFile.url)
                                                                                           .lastIndexOf("/"));
                     var array: Array = tempPath.match(pattern);
                     if (array != null && array.length >= 1) {
                         if ((array[array.length - 1] as String).indexOf(videoID) != -1) {
-                            return decodeURIComponent(tempFile.url);
+                            return decodeUrl(tempFile.url);
                         }
                     }
                 }
@@ -343,12 +362,12 @@ package org.mineap.nndd.util {
                 var fileArray: Array = rootDir.getDirectoryListing();
                 var pattern: RegExp = new RegExp(".*\\[Nicowari]\\[" + nicowariVideoID + "]\\.swf");
                 for each(var tempFile: File in fileArray) {
-                    var tempPath: String = decodeURIComponent(tempFile.url).substring(decodeURIComponent(tempFile.url)
+                    var tempPath: String = decodeUrl(tempFile.url).substring(decodeUrl(tempFile.url)
                                                                                           .lastIndexOf("/"));
                     var array: Array = tempPath.match(pattern);
                     if (array != null && array.length >= 1) {
                         if ((array[array.length - 1] as String).indexOf(videoID) != -1) {
-                            return decodeURIComponent(tempFile.url);
+                            return decodeUrl(tempFile.url);
                         }
                     }
                 }
@@ -402,12 +421,12 @@ package org.mineap.nndd.util {
                 var fileArray: Array = rootDir.getDirectoryListing();
                 var pattern: RegExp = new RegExp(".*\\[ThumbImg]\\.jpeg");
                 for each(var tempFile: File in fileArray) {
-                    var tempPath: String = decodeURIComponent(tempFile.url).substring(decodeURIComponent(tempFile.url)
+                    var tempPath: String = decodeUrl(tempFile.url).substring(decodeUrl(tempFile.url)
                                                                                           .lastIndexOf("/"));
                     var array: Array = tempPath.match(pattern);
                     if (array != null && array.length >= 1) {
                         if ((array[array.length - 1] as String).indexOf(videoID) != -1) {
-                            return decodeURIComponent(tempFile.url);
+                            return decodeUrl(tempFile.url);
                         }
                     }
                 }
@@ -431,7 +450,7 @@ package org.mineap.nndd.util {
          *
          */
         public static function getVideoName(videoPath: String): String {
-            videoPath = decodeURIComponent(videoPath);
+            videoPath = decodeForDisplay(videoPath);
             var videoName: String = "";
             var lastIndex: int = videoPath.lastIndexOf(" - [");
             if (lastIndex != -1) {
@@ -456,7 +475,7 @@ package org.mineap.nndd.util {
          *
          */
         public static function getVideoNameWithVideoID(videoPath: String): String {
-            videoPath = decodeURIComponent(videoPath);
+            videoPath = decodeUrl(videoPath);
             var fileName: String = videoPath.substring(videoPath.lastIndexOf("/") + 1);
 
             return fileName;
@@ -494,7 +513,7 @@ package org.mineap.nndd.util {
          */
         public static function getExtension(url: String): String {
             if (url.indexOf("%") != -1) {
-                url = decodeURIComponent(url);
+                url = decodeUrl(url);
             }
 
             var pattern: RegExp = new RegExp("\\.[A-Za-z0-9]+", "ig");

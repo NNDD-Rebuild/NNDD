@@ -1,4 +1,5 @@
 package org.mineap.nndd.tag {
+    import org.mineap.nndd.util.PathMaker;
     import flash.filesystem.File;
 
     import mx.controls.TileList;
@@ -160,7 +161,7 @@ package org.mineap.nndd.tag {
                 }
 
                 var fileIO: FileIO = new FileIO(_logManager);
-                var xml: XML = fileIO.loadXMLSync(decodeURIComponent(file.url), false);
+                var xml: XML = fileIO.loadXMLSync(PathMaker.decodeUrl(file.url), false);
 
                 var xmlList: XMLList = xml.child("tag");
 

@@ -175,7 +175,7 @@ package org.mineap.nndd.downloadedList {
          */
         private function callback(video: NNDDVideo, index: int, vector: Vector.<NNDDVideo>): void {
 
-            var decodedUrl: String = decodeURIComponent(video.getDecodeUrl());
+            var decodedUrl: String = video.getDecodeUrl();
             var status: String = "";
             var thumbUrl: String = "";
             var playCount: Number = 0;
@@ -230,8 +230,7 @@ package org.mineap.nndd.downloadedList {
 
             this.downloadedListArray.addItem({
                                                  dataGridColumn_thumbImage: thumbUrl,
-                                                 dataGridColumn_videoName: decodedUrl.substring(decodedUrl.lastIndexOf(
-                                                     "/") + 1),
+                                                 dataGridColumn_videoName: PathMaker.decodeForDisplay(decodedUrl.substring(decodedUrl.lastIndexOf("/") + 1)),
                                                  dataGridColumn_date: createDateString,
                                                  dataGridColumn_pubdate: pubDateString,
                                                  dataGridColumn_count: playCount,
@@ -310,7 +309,7 @@ package org.mineap.nndd.downloadedList {
 
                 if (myFile.exists) {
 
-                    var decodedUrl: String = decodeURIComponent(myFile.url);
+                    var decodedUrl: String = PathMaker.decodeUrl(myFile.url);
                     var video: NNDDVideo = libraryManager.isExist(PathMaker.getVideoID(decodedUrl));
                     var status: String = "";
                     var thumbUrl: String = "";
@@ -354,8 +353,7 @@ package org.mineap.nndd.downloadedList {
 
                     this.downloadedListArray.addItem({
                                                          dataGridColumn_thumbImage: thumbUrl,
-                                                         dataGridColumn_videoName: decodedUrl.substring(decodedUrl.lastIndexOf(
-                                                             "/") + 1),
+                                                         dataGridColumn_videoName: PathMaker.decodeForDisplay(decodedUrl.substring(decodedUrl.lastIndexOf("/") + 1)),
                                                          dataGridColumn_date: DateUtil.getDateString(creationDate),
                                                          dataGridColumn_pubdate: pubDateString,
                                                          dataGridColumn_count: playCount,

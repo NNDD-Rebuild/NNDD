@@ -88,7 +88,7 @@ package org.mineap.nndd.model {
                 this._uri = uri;
             }
             if (videoName == null) {
-                this.videoName = decodeURIComponent(PathMaker.getVideoName(this._uri));
+                this.videoName = PathMaker.getVideoName(this._uri);
             } else {
                 this.videoName = videoName;
             }
@@ -127,7 +127,7 @@ package org.mineap.nndd.model {
         public function set uri(uri: String): void {
 
             this._uri = uri;
-            this.videoName = decodeURIComponent(PathMaker.getVideoName(uri));
+            this.videoName = PathMaker.getVideoName(uri);
 
         }
 
@@ -146,7 +146,7 @@ package org.mineap.nndd.model {
          *
          */
         public function getDecodeUrl(): String {
-            var url: String = decodeURIComponent(this._uri);
+            var url: String = PathMaker.decodeUrl(this._uri);
             return url;
         }
 

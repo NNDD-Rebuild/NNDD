@@ -553,7 +553,7 @@ package org.mineap.nndd.player {
                         localTitleSource = downLoadedURL;
                     }
                 } else {
-                    localTitleSource = videoPath.substr(videoPath.lastIndexOf("/") + 1);
+                    localTitleSource = PathMaker.decodeForDisplay(videoPath.substr(videoPath.lastIndexOf("/") + 1));
                 }
 
                 if (this.videoPlayer.title == null) {
@@ -693,7 +693,7 @@ package org.mineap.nndd.player {
                     var nnddVideo: NNDDVideo = libraryManager.isExist(PathMaker.getVideoID(videoPath));
 
                     if (nnddVideo != null) {
-                        videoInfoView.image_thumbImg.source = decodeURIComponent(nnddVideo.thumbUrl);
+                        videoInfoView.image_thumbImg.source = PathMaker.decodeUrl(nnddVideo.thumbUrl);
                     } else if (downLoadedURL != null && downLoadedURL != "") {
                         //DMSストリームの一時ファイル再生等、videoPathがライブラリ未登録でも
                         //downLoadedURLがある場合はストリーミング時と同じサムネイル画像を使う
@@ -765,10 +765,10 @@ package org.mineap.nndd.player {
                         videoInfoView.videoServerUrl = videoPath.substring(0, videoPath.lastIndexOf("/"));
                     } else {
                         // file(ローカル)
-                        videoInfoView.videoServerUrl = decodeURIComponent(videoPath);
+                        videoInfoView.videoServerUrl = PathMaker.decodeUrl(videoPath);
                         var messageServerUrl: String = PathMaker.createNomalCommentPathByVideoPath(videoPath);
                         if (messageServerUrl != null) {
-                            videoInfoView.messageServerUrl = decodeURIComponent(messageServerUrl);
+                            videoInfoView.messageServerUrl = PathMaker.decodeUrl(messageServerUrl);
                         }
                     }
                     videoInfoView.videoType = "FLV/MP4";
@@ -896,10 +896,10 @@ package org.mineap.nndd.player {
                         videoInfoView.videoServerUrl = videoPath.substring(0, videoPath.lastIndexOf("/"));
                     } else {
                         // file(ローカル)
-                        videoInfoView.videoServerUrl = decodeURIComponent(videoPath);
+                        videoInfoView.videoServerUrl = PathMaker.decodeUrl(videoPath);
                         var messageServerUrl: String = PathMaker.createNomalCommentPathByVideoPath(videoPath);
                         if (messageServerUrl != null) {
-                            videoInfoView.messageServerUrl = decodeURIComponent(messageServerUrl);
+                            videoInfoView.messageServerUrl = PathMaker.decodeUrl(messageServerUrl);
                         }
                     }
                     videoInfoView.videoType = "SWF";
@@ -4190,12 +4190,12 @@ package org.mineap.nndd.player {
 
             var file: File = new File(nicoPath);
             if (!file.exists) {
-                logManager.addLog("ユーザーニコ割がダウンロードされていない\nファイル:" + decodeURIComponent(file.url));
+                logManager.addLog("ユーザーニコ割がダウンロードされていない\nファイル:" + PathMaker.decodeUrl(file.url));
                 videoPlayer.canvas_nicowari.removeAllChildren();
                 videoPlayer.canvas_nicowari.setConstraintValue("backgroundColor", new int("0x969696"));
                 var text: Text = new Text();
                 text.text = "ユーザーニコ割がダウンロードされていません。(次のファイルを探しましたが発見できませんでした。)\n" +
-                            decodeURIComponent(file.url).substring(decodeURIComponent(file.url).lastIndexOf("/") + 1);
+                            PathMaker.decodeUrl(file.url).substring(PathMaker.decodeUrl(file.url).lastIndexOf("/") + 1);
                 text.setConstraintValue("left", 10);
                 text.setConstraintValue("top", 10);
                 videoPlayer.canvas_nicowari.addChild(text);
@@ -4575,7 +4575,7 @@ package org.mineap.nndd.player {
                 this.isHLS = isHLS;
                 this._dmcHeartbeatTimer = timer;
 
-                url = decodeURIComponent(url);
+                url = PathMaker.decodeUrl(url);
 
                 setPlayed(PathMaker.getVideoID(url));
 
@@ -4590,7 +4590,7 @@ package org.mineap.nndd.player {
 
                     var file: File = new File(url);
 
-                    var videoId: String = LibraryUtil.getVideoKey(decodeURIComponent(file.url));
+                    var videoId: String = LibraryUtil.getVideoKey(PathMaker.decodeUrl(file.url));
                     var videoTitle: String = videoId;
                     var videoMin: int = 5;
 
@@ -4607,7 +4607,7 @@ package org.mineap.nndd.player {
 
                                 //動画の時間が0ならサムネイル情報を見に行って更新する
                                 if (video.time == 0) {
-                                    var tempVideo: NNDDVideo = new LocalVideoInfoLoader().loadInfo(decodeURIComponent(
+                                    var tempVideo: NNDDVideo = new LocalVideoInfoLoader().loadInfo(PathMaker.decodeUrl(
                                         file.url));
                                     if (tempVideo != null) {
                                         video.time = tempVideo.time;
@@ -4626,7 +4626,7 @@ package org.mineap.nndd.player {
                         } else {
                             if (file.exists) {
                                 //ファイルが存在して、動画が存在しないなら新しく登録
-                                video = new LocalVideoInfoLoader().loadInfo(decodeURIComponent(file.url));
+                                video = new LocalVideoInfoLoader().loadInfo(PathMaker.decodeUrl(file.url));
                                 if (video == null) {
                                     video = new NNDDVideo(file.url, file.name);
                                 }
@@ -5112,7 +5112,7 @@ package org.mineap.nndd.player {
                     }
                 }
 
-                logManager.addLog(Message.PLAY_VIDEO + ":" + decodeURIComponent(url));
+                logManager.addLog(Message.PLAY_VIDEO + ":" + PathMaker.decodeUrl(url));
 
             } catch (error: Error) {
                 trace(error.getStackTrace());

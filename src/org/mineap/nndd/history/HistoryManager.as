@@ -252,11 +252,12 @@ package org.mineap.nndd.history {
 
                     var playDate: Date = new Date(Number(historyItem.@playDate));
                     var playCount: int = historyItem.@playCount;
-                    var url: String = historyItem.@url;
+                    // 保存するときに付けたエスケープを戻す。decodeUrl() で戻すと、名前の「%」が二重にエスケープされる
+                    var url: String = PathMaker.decodeForDisplay(historyItem.@url);
 //					var isDownloaded:Boolean = ConfUtil.parseBoolean(historyItem.@condition);
                     var condition: String = "未ダウンロード";
                     var time: Number = Number(historyItem.@time);
-                    var video: NNDDVideo = libraryManager.isExist(LibraryUtil.getVideoKey(decodeURIComponent(url)));
+                    var video: NNDDVideo = libraryManager.isExist(LibraryUtil.getVideoKey(PathMaker.decodeUrl(url)));
                     if (video != null) {
                         condition = "ダウンロード済み";
                         url = video.getDecodeUrl();
@@ -280,7 +281,7 @@ package org.mineap.nndd.history {
                                                 dataGridColumn_count: playCount,
                                                 dataGridColumn_condition: condition,
                                                 dataGridColumn_time: timeString,
-                                                dataGridColumn_url: decodeURIComponent(url)
+                                                dataGridColumn_url: PathMaker.decodeUrl(url)
                                             });
 
                 }

@@ -98,7 +98,7 @@ package org.mineap.nndd.library {
             } else {
                 // サムネイル情報が存在しない時、もしくは動画が削除されているときは、既存の動画からタグ情報を取得
                 var tempVideo: NNDDVideo = LibraryManagerBuilder.instance.libraryManager.isExist(LibraryUtil.getVideoKey(
-                    decodeURIComponent(filePath)));
+                    PathMaker.decodeUrl(filePath)));
                 if (tempVideo != null) {
                     tagArray = tempVideo.tagStrings;
                 }

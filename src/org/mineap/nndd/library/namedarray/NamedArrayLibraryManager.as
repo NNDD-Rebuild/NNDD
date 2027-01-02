@@ -1,4 +1,5 @@
 package org.mineap.nndd.library.namedarray {
+    import org.mineap.nndd.util.PathMaker;
     import flash.events.EventDispatcher;
     import flash.filesystem.File;
 
@@ -613,13 +614,13 @@ package org.mineap.nndd.library.namedarray {
          * @param newDirUrl でコード済の変更後ディレクトリURL
          */
         public function changeDirName(oldDir: File, newDir: File): void {
-            var oldPattern: RegExp = new RegExp(decodeURIComponent(oldDir.url));
+            var oldPattern: RegExp = new RegExp(PathMaker.decodeUrl(oldDir.url));
             var isFailed: Boolean = false;
 
             var videos: Vector.<NNDDVideo> = this._libraryDirMap[oldDir.nativePath];
 
-            var oldUrl: String = decodeURIComponent(oldDir.url);
-            var newUrl: String = decodeURIComponent(newDir.url);
+            var oldUrl: String = PathMaker.decodeUrl(oldDir.url);
+            var newUrl: String = PathMaker.decodeUrl(newDir.url);
 
             for each(var video: NNDDVideo in videos) {
                 if (video != null && video.getDecodeUrl().indexOf(oldUrl) != -1) {
@@ -708,7 +709,7 @@ package org.mineap.nndd.library.namedarray {
                     continue;
                 }
 
-                if (dir != null && (decodeURIComponent(dir.url) ==
+                if (dir != null && (PathMaker.decodeUrl(dir.url) ==
                                     video.getDecodeUrl().substr(0, video.getDecodeUrl().lastIndexOf("/")))) {
                     for each(var tag: String in video.tagStrings) {
                         if (map[tag] == null) {
@@ -785,7 +786,7 @@ package org.mineap.nndd.library.namedarray {
         public function getNNDDVideoArray(saveDir: File, isShowAll: Boolean): Vector.<NNDDVideo> {
 
             // 探索先ディレクトリをデコード
-            var saveUrl: String = decodeURIComponent(saveDir.url);
+            var saveUrl: String = PathMaker.decodeUrl(saveDir.url);
             var videos: Vector.<NNDDVideo> = new Vector.<NNDDVideo>();
 
             if (!isShowAll) {

@@ -1,5 +1,6 @@
 package org.mineap.nndd {
 
+    import org.mineap.nndd.util.PathMaker;
     import flash.events.EventDispatcher;
     import flash.filesystem.File;
     import flash.filesystem.FileMode;
@@ -235,7 +236,7 @@ package org.mineap.nndd {
                 commentXML.appendChild(comment);
 
                 this.saveXMLSync(file, commentXML, false);
-                logManager.addLog("投稿したコメントをローカルに保存:" + decodeURIComponent(file.url));
+                logManager.addLog("投稿したコメントをローカルに保存:" + PathMaker.decodeUrl(file.url));
 
             } catch (error: Error) {
                 logManager.addLog("投稿したコメントをローカルに保存できませんでした。:" + file.nativePath + ":" + error);

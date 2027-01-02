@@ -18,6 +18,7 @@
         import org.mineap.nndd.Message;
         import org.mineap.nndd.library.ILibraryManager;
         import org.mineap.nndd.library.LibraryManagerBuilder;
+        import org.mineap.nndd.util.PathMaker;
 
         private var logManager: LogManager;
         private var libraryManager: ILibraryManager;
@@ -26,7 +27,7 @@
         private var isPlayList: Boolean = false;
 
         public function initNameEditDialog(path: String, isPlayList: Boolean = false): void {
-            textInput_newName.text = path.substring(path.lastIndexOf("/") + 1);
+            textInput_newName.text = PathMaker.decodeForDisplay(path.substring(path.lastIndexOf("/") + 1));
             oldFile = new File(path);
             this.logManager = LogManager.instance;
             this.libraryManager = LibraryManagerBuilder.instance.libraryManager;

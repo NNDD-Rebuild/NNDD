@@ -1607,7 +1607,7 @@ package org.mineap.nndd {
 
             _dmsDownloaded = true;
             _streamingUrl  = _dmsHlsDownloader.outputPath;
-            _savedVideoPath = decodeURIComponent(new File(_dmsHlsDownloader.outputPath).url);
+            _savedVideoPath = PathMaker.decodeUrl(new File(_dmsHlsDownloader.outputPath).url);
             LogManager.instance.addLog("DMSダウンロード完了: " + _streamingUrl);
 
             dispatchEvent(new Event(DOWNLOAD_PROCESS_COMPLETE));
@@ -2091,7 +2091,7 @@ package org.mineap.nndd {
                 var fileIO: FileIO = new FileIO();
                 var savedFile: File = fileIO.saveByteArray(fileName, saveDirPath, loadedBytes, true);
 
-                this._savedVideoPath = decodeURIComponent(savedFile.url);
+                this._savedVideoPath = PathMaker.decodeUrl(savedFile.url);
             } catch (error: Error) {
                 trace(error.getStackTrace());
                 LogManager.instance.addLog("動画の保存に失敗:" + error.toString() + "\n" + fileName + ":" + saveDirPath);
@@ -2136,7 +2136,7 @@ package org.mineap.nndd {
                         var savedFile: File = fileIO.saveByteArray(_saveVideoFileName, _saveDir.url, loadedBytes, true);
                         isWriting = false;
                         this.loadedBytes.clear();
-                        this._savedVideoPath = decodeURIComponent(savedFile.url);
+                        this._savedVideoPath = PathMaker.decodeUrl(savedFile.url);
                         break;
                     }
 
@@ -2515,7 +2515,7 @@ package org.mineap.nndd {
             var newVideoFile: File = null;
             var file: File = new File(nowVideoFile.url);
             if (file != null) {
-                var oldVideoPath: String = decodeURIComponent(file.url);
+                var oldVideoPath: String = PathMaker.decodeUrl(file.url);
 
                 // 動画ファイルを置き換え
                 var newFile: File = file.parent.resolvePath(file.name.replace(threadId, videoId));
