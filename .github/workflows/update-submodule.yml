@@ -19,5 +19,10 @@ jobs:
           SUBMODULE=${{ github.event.client_payload.submodule }}
           SHA=${{ github.event.client_payload.sha }}
           git update-index --cacheinfo 160000,${SHA},${SUBMODULE}
+          # 手順どおりに本体も push すると、参照先はもう更新されている
+          if git diff --cached --quiet; then
+            echo "参照先は更新済み (${SUBMODULE} ${SHA:0:7})"
+            exit 0
+          fi
           git commit -m "サブモジュール自動更新 (${SUBMODULE} ${SHA:0:7})"
           git push
