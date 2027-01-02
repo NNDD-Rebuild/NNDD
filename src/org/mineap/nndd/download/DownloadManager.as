@@ -236,7 +236,7 @@ package org.mineap.nndd.download {
                             if (retryCount > 0) {
                                 timerCount = timerCount * (retryCount * 2);
                             }
-                            if (retryCount >= retryMaxCount) {
+                            if (retryCount > retryMaxCount) {
                                 // リトライオーバー
                                 downloadProvider.setItemAt({
                                                                col_preview: downloadProvider[i].col_preview,
