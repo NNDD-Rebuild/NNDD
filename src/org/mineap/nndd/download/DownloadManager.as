@@ -608,56 +608,64 @@ package org.mineap.nndd.download {
          *
          */
         public function deleteSelectedItems(selectedIndices: Array): void {
-            selectedIndices.sort(Array.NUMERIC);
-            for (var i: int = selectedIndices.length - 1; i >= 0; i--) {
-                var index: int = selectedIndices[i];
+            // 確認を待つ間に行番号は変わるので、項目の ID で消す
+            var ids: Array = selectedIndices.map(function (index: int, i: int, array: Array): String {
+                return downloadProvider[index].col_id;
+            });
 
-                var qIndex: int = searchQueueIndexByQueueId(queueId);
-
-                if (index != qIndex || !isDownloading) {
-
-                    delete downloadItemMap[downloadProvider[index].col_id];
-
-                    downloadProvider.removeItemAt(index);
-
-                    qIndex = searchQueueIndexByQueueId(queueId);
-                    if (qIndex != -1) {
-                        queueVideoName = downloadProvider[qIndex].col_videoName;
-                    }
-                    showCountRest();
-
+            var downloadingId: String = null;
+            for each(var id: String in ids) {
+                if (isDownloading && id == queueId) {
+                    downloadingId = id;
                 } else {
-                    Alert.show(
-                        Message.M_THIS_ITEM_IS_DOWNLOADING,
-                        Message.M_MESSAGE,
-                        Alert.OK | Alert.CANCEL,
-                        null,
-                        function (event: CloseEvent): void {
-                            if (event.detail == Alert.OK) {
-
-                                delete downloadItemMap[downloadProvider[index].col_id];
-
-                                downloadProvider.removeItemAt(index);
-                                if (_nnddDownloader != null) {
-                                    _nnddDownloader.close(true, false);
-                                }
-                                isDownloading = false;
-                                if (timer != null) {
-                                    timer.stop();
-                                }
-                                qIndex = searchQueueIndexByQueueId(queueId);
-                                if (qIndex != -1) {
-                                    queueVideoName = downloadProvider[qIndex].col_videoName;
-                                }
-                                showCountRest();
-                            }
-                        },
-                        null,
-                        Alert.CANCEL
-                    );
+                    deleteItemById(id);
                 }
-
             }
+            showCountRest();
+
+            if (downloadingId == null) {
+                return;
+            }
+
+            Alert.show(
+                Message.M_THIS_ITEM_IS_DOWNLOADING,
+                Message.M_MESSAGE,
+                Alert.OK | Alert.CANCEL,
+                null,
+                function (event: CloseEvent): void {
+                    if (event.detail != Alert.OK) {
+                        return;
+                    }
+                    // 確認を待つ間に、ダウンロードが終わって次に進んでいることがある
+                    var isStop: Boolean = isDownloading && downloadingId == queueId;
+                    if (isStop) {
+                        isDownloading = false;
+                        retryCount = 0;
+                        if (timer != null) {
+                            timer.stop();
+                        }
+                        if (_nnddDownloader != null) {
+                            _nnddDownloader.close(true, false);
+                        }
+                    }
+                    deleteItemById(downloadingId);
+                    showCountRest();
+                    if (isStop) {
+                        next(false);
+                    }
+                },
+                null,
+                Alert.CANCEL
+            );
+        }
+
+        private function deleteItemById(id: String): void {
+            var index: int = searchQueueIndexByQueueId(id);
+            if (index == -1) {
+                return;
+            }
+            delete downloadItemMap[id];
+            downloadProvider.removeItemAt(index);
         }
 
         /**
