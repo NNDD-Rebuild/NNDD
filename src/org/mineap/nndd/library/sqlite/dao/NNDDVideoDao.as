@@ -428,7 +428,8 @@ package org.mineap.nndd.library.sqlite.dao {
          */
         public function updateNNDDVideoWithFileAndTags(
             nnddVideo: NNDDVideo,
-            transactionEnable: Boolean = true
+            transactionEnable: Boolean = true,
+            updateTags: Boolean = true
         ): Boolean {
 
             try {
@@ -452,30 +453,32 @@ package org.mineap.nndd.library.sqlite.dao {
                     return false;
                 }
 
-                // 動画とタグの関連をリセット
-                NNDDVideoTagStringDao.instance.deleteNNDDVideoTagStringRelationByVideoId(nnddVideo.id);
+                if (updateTags) {
+                    // 動画とタグの関連をリセット
+                    NNDDVideoTagStringDao.instance.deleteNNDDVideoTagStringRelationByVideoId(nnddVideo.id);
 
-                var tagIdArray: Array = new Array();
-                var videoIdArray: Array = new Array();
-                for each(var str: String in nnddVideo.tagStrings) {
+                    var tagIdArray: Array = new Array();
+                    var videoIdArray: Array = new Array();
+                    for each(var str: String in nnddVideo.tagStrings) {
 
-                    var tagString: TagString = TagStringDao.instance.selectTagStringByTag(str);
+                        var tagString: TagString = TagStringDao.instance.selectTagStringByTag(str);
 
-                    if (tagString == null) {
-                        // タグがDBにないので新規追加
-                        TagStringDao.instance.insertTagString(new TagString(str), false);
-                        tagString = TagStringDao.instance.selectTagStringByTag(str);
+                        if (tagString == null) {
+                            // タグがDBにないので新規追加
+                            TagStringDao.instance.insertTagString(new TagString(str), false);
+                            tagString = TagStringDao.instance.selectTagStringByTag(str);
+                        }
+
+                        if (tagString != null) {
+                            tagIdArray.push(tagString.id);
+                            videoIdArray.push(nnddVideo.id);
+                        }
+
                     }
 
-                    if (tagString != null) {
-                        tagIdArray.push(tagString.id);
-                        videoIdArray.push(nnddVideo.id);
-                    }
-
+                    // 動画とタグの関連を再設定
+                    NNDDVideoTagStringDao.instance.insertNNDDVideoTagStringRelation(videoIdArray, tagIdArray, false);
                 }
-
-                // 動画とタグの関連を再設定
-                NNDDVideoTagStringDao.instance.insertNNDDVideoTagStringRelation(videoIdArray, tagIdArray, false);
 
                 if (transactionEnable) {
                     DbAccessHelper.instance.connection.commit();
@@ -842,6 +845,9 @@ package org.mineap.nndd.library.sqlite.dao {
                     files = new Vector.<NNDDFile>();
                     file = FileDao.instance.selectFileByFile(file);
                     if (file == null) {
+                        if (enableTran) {
+                            DbAccessHelper.instance.connection.commit();
+                        }
                         return vector;
                     }
                     files.push(file);

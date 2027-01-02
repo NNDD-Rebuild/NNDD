@@ -1,4 +1,5 @@
 package org.mineap.nndd.library.sqlite {
+    import org.mineap.nndd.util.PathMaker;
     import flash.display.DisplayObject;
     import flash.events.Event;
     import flash.events.EventDispatcher;
@@ -743,40 +744,27 @@ package org.mineap.nndd.library.sqlite {
          *
          */
         public function changeDirName(oldDir: File, newDir: File): void {
-            var oldPattern: RegExp = new RegExp(decodeURIComponent(oldDir.url));
-            var isFailed: Boolean = false;
+            var oldUrl: String = PathMaker.decodeUrl(oldDir.url).replace(/\/$/, "");
+            var newUrl: String = PathMaker.decodeUrl(newDir.url).replace(/\/$/, "");
 
-            var videos: Vector.<NNDDVideo> = getNNDDVideoArray(oldDir, true);
-
-            var oldUrl: String = decodeURIComponent(oldDir.url);
-            var newUrl: String = decodeURIComponent(newDir.url);
-
-            for each(var video: NNDDVideo in videos) {
-                if (video != null && video.getDecodeUrl().indexOf(oldUrl) != -1) {
-                    var url: String = video.getDecodeUrl().replace(oldUrl, newUrl);
-
-                    var thumbUrl: String = video.thumbUrl;
-                    if (thumbUrl.indexOf("http") != -1) {
-                        video.thumbUrl = thumbUrl.replace(oldPattern, newUrl);
-                    } else {
-                        //そのまま
-                    }
-
-                    var newVideo: NNDDVideo = new NNDDVideo(
-                        encodeURI(url),
-                        video.videoName,
-                        video.isEconomy,
-                        video.tagStrings,
-                        video.modificationDate,
-                        video.creationDate,
-                        video.thumbUrl,
-                        video.playCount
-                    );
-                    add(newVideo, false, true);
+            for each(var video: NNDDVideo in getNNDDVideoArray(oldDir, true)) {
+                var videoName: String = video.videoName;
+                video.uri = new File(replaceDir(video.getDecodeUrl(), oldUrl, newUrl)).url;
+                video.videoName = videoName;
+                if (video.thumbUrl != null && video.thumbUrl.indexOf("file:") == 0) {
+                    video.thumbUrl = replaceDir(PathMaker.decodeUrl(video.thumbUrl), oldUrl, newUrl);
+                }
+                // getNNDDVideoArray() はタグを読み込まないので、タグには触れずに更新する
+                if (!NNDDVideoDao.instance.updateNNDDVideoWithFileAndTags(video, true, false)) {
+                    _logger.addLog("動画の保存場所を変更できませんでした:" + video.getDecodeUrl());
                 }
             }
 
             _logger.addLog("ライブラリを更新:" + newDir.nativePath);
+        }
+
+        private function replaceDir(url: String, oldDirUrl: String, newDirUrl: String): String {
+            return url.indexOf(oldDirUrl + "/") == 0 ? newDirUrl + url.substring(oldDirUrl.length) : url;
         }
 
         /**

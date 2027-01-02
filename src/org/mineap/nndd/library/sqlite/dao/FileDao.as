@@ -193,11 +193,14 @@ package org.mineap.nndd.library.sqlite.dao {
          */
         public function selectFileByFileWithSubFile(file: File): Vector.<NNDDFile> {
             var files: Vector.<NNDDFile> = selectFileAll();
-            var length: Number = file.nativePath.length;
-
+            // 「A」を探したときに「A2」が含まれないように、区切り文字まで含めて比べる
+            var subDirPrefix: String = file.nativePath;
+            if (subDirPrefix.charAt(subDirPrefix.length - 1) != File.separator) {
+                subDirPrefix += File.separator;
+            }
             var vector: Vector.<NNDDFile> = new Vector.<NNDDFile>();
             for each(var temp: NNDDFile in files) {
-                if (temp.nativePath.substr(0, length) == file.nativePath) {
+                if (temp.nativePath == file.nativePath || temp.nativePath.indexOf(subDirPrefix) == 0) {
                     vector.push(temp);
                 }
             }
