@@ -68,6 +68,9 @@ package org.mineap.nndd.library.sqlite {
         /** 動画の鍵だけを更新 */
         public static const UPDATE_NNDDVIDEO_KEY: String = "UPDATE nnddvideo SET key = :key WHERE id = :id;";
 
+        /** 動画の件数 */
+        public static const COUNT_NNDDVIDEO: String = "SELECT COUNT(*) AS count FROM nnddvideo;";
+
         public static const UPDATE_TAGSTRING: String = "UPDATE tagstring SET" + " tag = :tag" + " WHERE id = :id;";
 
         public static const UPDATE_NNDDVIDEO_TAG: String = "UPDATE nnddvideo_tag SET" +

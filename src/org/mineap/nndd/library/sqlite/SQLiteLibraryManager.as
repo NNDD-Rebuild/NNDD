@@ -1,5 +1,6 @@
 package org.mineap.nndd.library.sqlite {
     import org.mineap.nndd.util.PathMaker;
+    import flash.desktop.NativeApplication;
     import flash.display.DisplayObject;
     import flash.events.Event;
     import flash.events.EventDispatcher;
@@ -45,6 +46,8 @@ package org.mineap.nndd.library.sqlite {
         private var _libraryDir: File;
 
         private var _converting: Boolean = false;
+
+        private var _askingRebuild: Boolean = false;
 
         private var _tempLibraryMap: Object;
 
@@ -239,6 +242,14 @@ package org.mineap.nndd.library.sqlite {
             trace("コネクションを確立:" + result);
             _logger.addLog("データベースへコネクションを確立(" + this.libraryFile.nativePath + "):" + result);
 
+            if (!result) {
+                // 起動の処理を最後まで進められるように、メモリー上に空のデータベースを用意しておく
+                disconnect();
+                this._dbAccessHelper.connect(null);
+                askRebuild();
+                return true;
+            }
+
             var oldVersion: String = VersionDao.instance.selectVersion();
             var newVersion: String = DbAccessHelper.version;
 
@@ -321,6 +332,47 @@ package org.mineap.nndd.library.sqlite {
                 trace(error.getStackTrace());
                 _logger.addLog("動画の鍵の付け直しに失敗:" + error);
             }
+        }
+
+        /** データベースを開けないときに、作り直すか終了するかを尋ねる */
+        private function askRebuild(): void {
+            if (_askingRebuild) {
+                return;
+            }
+            _askingRebuild = true;
+
+            var brokenFile: File = this.libraryFile;
+            Alert.show(
+                "ライブラリのデータベースを開けませんでした。ファイルが壊れているか、ほかのソフトが使っている可能性があります。\n\n" +
+                "データベースを作り直しますか？\n" +
+                "「はい」を選ぶと、今のファイルを別の名前で残して作り直します。その後でライブラリを更新すると、動画が登録されます。" +
+                "(再生回数は元に戻りません)\n" +
+                "「いいえ」を選ぶと、何も変えずに NNDD を終了します。\n\n" + brokenFile.nativePath,
+                Message.M_ERROR,
+                Alert.YES | Alert.NO,
+                null,
+                function (event: CloseEvent): void {
+                    _askingRebuild = false;
+                    if (event.detail != Alert.YES) {
+                        NativeApplication.nativeApplication.exit();
+                        return;
+                    }
+                    try {
+                        disconnect();
+                        var keepFile: File = new File(brokenFile.url + ".broken" + new Date().time);
+                        if (brokenFile.exists) {
+                            brokenFile.moveTo(keepFile);
+                        }
+                        _logger.addLog("開けなかったデータベースの名前を変更:" + keepFile.nativePath);
+                        connect();
+                    } catch (error: Error) {
+                        trace(error.getStackTrace());
+                        _logger.addLog("データベースを作り直せませんでした:" + error);
+                        _dbAccessHelper.connect(null);
+                        askRebuild();
+                    }
+                }
+            );
         }
 
         /**

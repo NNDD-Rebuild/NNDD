@@ -51,6 +51,7 @@ package org.mineap.nndd.library.sqlite {
             try {
 
                 this._connection = new SQLConnection();
+                // null のときは、メモリー上に空のデータベースを作る
                 this._connection.open(dbFile);
 
                 var version: String = VersionDao.instance.selectVersion();
@@ -58,6 +59,9 @@ package org.mineap.nndd.library.sqlite {
                 if (version == null) {
                     this.createTables();
                 }
+
+                // 壊れていると、ここで例外になる
+                countVideos();
 
                 return this._connection.connected;
 
@@ -67,6 +71,15 @@ package org.mineap.nndd.library.sqlite {
 
             return false;
 
+        }
+
+        /** 登録されている動画の数を返します。データベースを読めないときは例外になります */
+        public function countVideos(): int {
+            var stmt: SQLStatement = new SQLStatement();
+            stmt.sqlConnection = this._connection;
+            stmt.text = Queries.COUNT_NNDDVIDEO;
+            stmt.execute();
+            return stmt.getResult().data[0].count;
         }
 
         /**
