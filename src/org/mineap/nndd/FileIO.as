@@ -151,7 +151,14 @@ package org.mineap.nndd {
             file = new File(path + fileName);
 
             if (file.exists && isAppend) {
-                this.addComments(file.nativePath, comment, maxCount);
+                var saved: Array = new Array();
+                var others: Array = new Array();
+                var added: Array = new Array();
+                this.readComments(file, saved, others);
+                for each(var chat: XML in comment.chat) {
+                    added.push(chat);
+                }
+                this.writeComments(file, others, this.mergeComments(saved, added, maxCount));
             } else {
                 this.saveXMLSync(file, comment, false);
             }
@@ -238,83 +245,133 @@ package org.mineap.nndd {
         }
 
         /**
-         * filePathで指定されたファイルをXMLとして開き、指定されたコメントを追加します。
-         * @param filePath
-         * @param comments
-         * @param maxCount
+         * 取得したコメントを、通常のコメント (videoName.xml) と投稿者コメント (videoName[Owner].xml) に分けて保存します。
+         * @param dir 保存先のフォルダ
+         * @param videoName 拡張子を除いた動画のファイル名
+         * @param comments 取得したコメント。投稿者コメントは fork="1"
+         * @param isAppend 保存済みのコメントを残して追記するかどうか
+         * @param maxCount 追記するときの、通常のコメントの最大数。今回取得した分は、これを超えていても残す
+         * @return 通常のコメントを保存したファイル
          */
-        public function addComments(filePath: String, newComments: XML, maxCount: Number): void {
-            file = new File(filePath);
-            if (!file.exists) {
+        public function saveComments(
+            dir: File,
+            videoName: String,
+            comments: XML,
+            isAppend: Boolean,
+            maxCount: Number
+        ): File {
+            var normal: Array = new Array();
+            var owner: Array = new Array();
+            for each(var chat: XML in comments.chat) {
+                (String(chat.@fork) == "1" ? owner : normal).push(chat);
+            }
+
+            var commentFile: File = dir.resolvePath(videoName + ".xml");
+            var ownerFile: File = dir.resolvePath(videoName + "[Owner].xml");
+            var others: Array = new Array();
+            var ownerOthers: Array = new Array();
+            var savedChat: Array = new Array();
+            var savedOwner: Array = new Array();
+
+            if (isAppend && commentFile.exists) {
+                readComments(commentFile, savedChat, others);
+                // 投稿者コメントを分けずに保存していた版のファイルから、投稿者コメントを取り除く
+                savedChat = savedChat.filter(function (item: XML, index: int, array: Array): Boolean {
+                    if (String(item.@fork) == "1") {
+                        savedOwner.push(item);
+                        return false;
+                    }
+                    return true;
+                });
+            }
+            normal = mergeComments(savedChat, normal, maxCount);
+
+            if (ownerFile.exists) {
+                // 投稿者のフィルタ (ngups) は今の API では取得できないので、追記でなくても残す
+                readComments(ownerFile, isAppend ? savedOwner : new Array(), ownerOthers);
+            }
+            owner = mergeComments(savedOwner, owner, Number.MAX_VALUE);
+
+            writeComments(commentFile, others, normal);
+            if (owner.length > 0 || ownerOthers.length > 0) {
+                writeComments(ownerFile, ownerOthers, owner);
+            } else if (ownerFile.exists) {
+                ownerFile.deleteFile();
+            }
+
+            return commentFile;
+        }
+
+        /** コメントのファイルを読み、chat 要素とそれ以外の要素に分けて、渡された配列に追加する */
+        private function readComments(commentFile: File, chats: Array, others: Array): void {
+            var xml: XML = this.loadXMLSync(commentFile.url, false);
+            if (xml == null) {
+                // 壊れたファイルがあるせいで、新しいコメントまで保存できなくなるのを防ぐ。壊れたファイルは別名で残す
+                LogManager.instance.addLog("保存済みのコメントを読み込めませんでした:" + commentFile.nativePath);
+                commentFile.copyTo(new File(commentFile.url + ".broken"), true);
                 return;
             }
-            try {
-
-                var commentCount: int = 0;
-
-                // 保存済みコメントの集合
-                var oldComments: XML = this.loadXMLSync(file.nativePath, true);
-
-                if (oldComments != null) {
-
-                    if ((newComments.chat as XMLList).length() > 0) {
-
-                        // 保存済みコメントからnoとxmlオブジェクトのmapを作る
-                        var no_chatXml_map: Object = new Object();
-
-                        for each(var chat: XML in oldComments.chat) {
-                            no_chatXml_map[int(chat.@no)] = chat;
-                            commentCount++;
-                        }
-
-                        // 追加対象のコメント群
-                        for each(var xml: XML in newComments.chat) {
-
-                            // 追加対象コメントの番号
-                            var newNo: int = int(xml.@no);
-
-                            if (no_chatXml_map[newNo] == null) {
-                                // 無かったら追加
-                                no_chatXml_map[newNo] = xml;
-                                commentCount++;
-                            }
-
-                            // 上限を超えないようにチェック
-                            if (commentCount > maxCount) {
-                                break;
-                            }
-                        }
-                    } else {
-                        // 新しいコメントが空だったら何もしない
-                    }
-
-                } else {
-                    trace("データが変です...");
-                }
-
-                // oldCommentsからchatをすべて削除
-//				(oldComments as XML).replace("chat", "");
-                delete (oldComments as XML).chat;
-
-                // oldCommentsにmapの内容を追加
-                for (var key: String in no_chatXml_map) {
-                    (oldComments as XML).appendChild(no_chatXml_map[key]);
-                }
-
-                // コメントは最大個数以下しか保存させない
-                while ((oldComments.chat as XMLList).length() > maxCount) {
-                    delete (oldComments.chat as XMLList)[0];
-                }
-
-                oldComments.ngups = newComments.ngups;
-
-                this.saveXMLSync(file, oldComments, false);
-
-            } catch (error: Error) {
-                trace(error.getStackTrace());
-                LogManager.instance.addLog("コメントをローカルに追加できませんでした。:" + file.nativePath + ":" + error);
-                Alert.show("コメントをローカルのコメントXMLに追加できませんでした。" + error, Message.M_ERROR);
+            for each(var element: XML in xml.elements()) {
+                (element.localName() == "chat" ? chats : others).push(element);
             }
+        }
+
+        /**
+         * 保存済みのコメントに新しいコメントを加え、古い順に並べて返す。同じコメントは、新しく取得した方を残す。
+         * 読み込む側は、最後から順に、表示する件数だけを読む。
+         */
+        private function mergeComments(saved: Array, added: Array, maxCount: Number): Array {
+            var keys: Object = new Object();
+            var chat: XML;
+            for each(chat in added) {
+                keys[chat.@no + ":" + chat.@date] = true;
+            }
+
+            var rest: Array = new Array();
+            for each(chat in saved) {
+                // 以前のファイルには、通常と「かんたんコメント」の区別も、今と同じユーザーIDも無いので、番号と日時で比べる
+                var key: String = chat.@no + ":" + chat.@date;
+                if (keys[key] == null) {
+                    keys[key] = true;
+                    rest.push(chat);
+                }
+            }
+
+            rest = sortComments(rest);
+            var room: int = Math.max(0, Math.min(rest.length, maxCount - added.length));
+            return sortComments(rest.slice(rest.length - room).concat(added));
+        }
+
+        private function sortComments(chats: Array): Array {
+            var items: Array = chats.map(function (chat: XML, index: int, array: Array): Object {
+                return {date: Number(chat.@date), no: Number(chat.@no), chat: chat};
+            });
+            items.sortOn(["date", "no"], [Array.NUMERIC, Array.NUMERIC]);
+            return items.map(function (item: Object, index: int, array: Array): XML {
+                return item.chat;
+            });
+        }
+
+        private function writeComments(commentFile: File, others: Array, chats: Array): void {
+            var lines: Array = ["<packet>"];
+            var prettyPrinting: Boolean = XML.prettyPrinting;
+            // 整形すると、コメントの前後の空白が消える
+            XML.prettyPrinting = false;
+            try {
+                for each(var element: XML in others.concat(chats)) {
+                    lines.push(element.toXMLString());
+                }
+            } finally {
+                XML.prettyPrinting = prettyPrinting;
+            }
+            lines.push("</packet>");
+
+            // 書き込みに失敗しても保存済みのコメントが残るように、一時ファイルに書いてから置き換える
+            var tempFile: File = new File(commentFile.url + ".temp");
+            fileStream.open(tempFile, FileMode.WRITE);
+            fileStream.writeUTFBytes(lines.join("\n"));
+            fileStream.close();
+            tempFile.moveTo(commentFile, true);
         }
 
         /**

@@ -1145,11 +1145,13 @@ package org.mineap.nndd {
             // コメントXMLを保存（ダウンロード/ストリーミング共通）
             if (commentXml != null) {
                 try {
-                    var commentFile: File = _saveDir.resolvePath(_saveVideoName + ".xml");
-                    var commentStream: FileStream = new FileStream();
-                    commentStream.open(commentFile, FileMode.WRITE);
-                    commentStream.writeUTFBytes(commentXml.toXMLString());
-                    commentStream.close();
+                    var commentFile: File = new FileIO().saveComments(
+                        _saveDir,
+                        _saveVideoName,
+                        commentXml,
+                        _isAppendComment,
+                        _maxCommentCount
+                    );
                     LogManager.instance.addLog("コメントXML保存:" + commentFile.nativePath);
                 } catch (commentSaveError: Error) {
                     LogManager.instance.addLog("コメントXML保存失敗:" + commentSaveError.getStackTrace());
