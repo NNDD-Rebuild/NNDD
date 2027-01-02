@@ -21,7 +21,7 @@
         );
         // サムネイル画像サーバー: 旧 tn-skr*.smilevideo.jp は廃止された
         private var thumbImgServerUrlArray: Array = new Array(
-                "https://nicovideo.cdn.nimg.jp/thumbnails/"
+                "https://nicovideo.cdn.nimg.jp/thumbnails/9/9"
         );
         private var getThumbInfoUrl: String = "https://ext.nicovideo.jp/api/getthumbinfo";
         private var rankingUrl: String = "https://www.nicovideo.jp/ranking";
@@ -187,6 +187,8 @@
                 check_search.checkUrl(searchUrl, label_search, "単語検索");
 
                 check_myList = new NicoServerStatusCheck(logManager);
+                // 未ログインのときの応答
+                check_myList.normalStatuses = [401];
                 check_myList.addEventListener(Event.COMPLETE, function (event: Event): void {
                     if (check_myList != null) {
                         check_myList.close();
@@ -212,6 +214,8 @@
                 check_getFlv.checkUrl(getFlvUrl, label_getFlv, "getFlv");
 
                 check_message = new NicoServerStatusCheck(logManager);
+                // 本文を付けずに開いたときの応答
+                check_message.normalStatuses = [400];
                 check_message.addEventListener(Event.COMPLETE, function (event: Event): void {
                     if (check_message != null) {
                         check_message.close();
@@ -224,6 +228,8 @@
                 check_message.check(messageServerUrlArray, label_message, "メッセージサーバー");
 
                 check_video = new NicoServerStatusCheck(logManager);
+                // 許可なしで開いたときの応答
+                check_video.normalStatuses = [403];
                 check_video.addEventListener(Event.COMPLETE, function (event: Event): void {
                     if (check_video != null) {
                         check_video.close();

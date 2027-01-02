@@ -7,6 +7,7 @@ package org.mineap.nndd.util {
     import flash.events.TimerEvent;
     import flash.net.URLLoader;
     import flash.net.URLRequest;
+    import flash.net.URLRequestHeader;
     import flash.utils.Timer;
 
     import mx.controls.Label;
@@ -34,6 +35,9 @@ package org.mineap.nndd.util {
         private var _diffArray: Array = new Array();
 
         private var _stop: Boolean = false;
+
+        /** 400番以上でも正常とみなすステータスコード。誰でも開けるページが無いサーバーを調べるときに指定する */
+        public var normalStatuses: Array = new Array();
 
         /**
          *
@@ -90,7 +94,7 @@ package org.mineap.nndd.util {
                     label.text = _count + "/" + _maxCount + "完了 [応答: " + diff + " ms]";
                     label.toolTip = label.text;
 
-                    if (event.status >= 500) {
+                    if (event.status >= 400 && normalStatuses.indexOf(event.status) == -1) {
                         label.text = _count + "/" + _maxCount + "完了 [応答: " + diff + " ms, ステータス: " + event.status + "]";
                         _logManager.addLog("サーバーがエラーを報告しています [status: " + event.status + ", url: " + event.responseURL +
                                            "]");
@@ -153,7 +157,12 @@ package org.mineap.nndd.util {
                 }
             );
 
-            this._loader.load(new URLRequest(url));
+            var request: URLRequest = new URLRequest(url);
+            request.requestHeaders = [
+                new URLRequestHeader("X-Frontend-Id", "6"),
+                new URLRequestHeader("X-Frontend-Version", "0")
+            ];
+            this._loader.load(request);
         }
 
         /**
