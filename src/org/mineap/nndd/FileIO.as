@@ -377,33 +377,58 @@ package org.mineap.nndd {
 
         /**
          * 同期的にローカルのXMLファイルを開き、XMLオブジェクトにして返します。
+         * 壊れているときは、控え (.back) があれば元に戻して、その内容を返します。壊れたファイルは .broken として残します。
          * @param localFilePath
          * @param isIgnoreWhilteSpace 空白ノードを無視するかどうか。
-         * @return
+         * @return ファイルが無いときや、読み込めないときは null
          *
          */
         public function loadXMLSync(localFilePath: String, isIgnoreWhilteSpace: Boolean): XML {
             file = new File(localFilePath);
             XML.ignoreWhitespace = isIgnoreWhilteSpace;
 
-            var xml: XML;
+            var xml: XML = readXML(file);
 
-            if (file.exists) {
-
-                fileStream.open(file, FileMode.READ);
-                var string: String = fileStream.readUTFBytes(file.size);
-                try {
-                    xml = new XML(string);
-                } catch (error: Error) {
-                    xml = null;
+            var backFile: File = new File(file.url + ".back");
+            if (xml == null && file.exists && backFile.exists) {
+                xml = readXML(backFile);
+                if (xml != null) {
+                    try {
+                        file.copyTo(new File(file.url + ".broken"), true);
+                        backFile.copyTo(file, true);
+                    } catch (error: Error) {
+                        trace(error.getStackTrace());
+                        LogManager.instance.addLog("壊れたファイルを置き換えられませんでした:" + file.nativePath + ":" + error);
+                    }
+                    LogManager.instance.addLog("ファイルが壊れていたため、控えから戻しました:" + file.nativePath);
+                    Alert.show("次のファイルが壊れていたため、1つ前に保存した内容に戻しました。\n" + file.nativePath, Message.M_MESSAGE);
                 }
-
-                fileStream.close();
-
             }
 
             return xml;
 
+        }
+
+        /** XMLファイルを読む。XMLとして読めないときは null を返す */
+        private function readXML(xmlFile: File): XML {
+            if (!xmlFile.exists) {
+                return null;
+            }
+
+            fileStream.open(xmlFile, FileMode.READ);
+            var string: String = fileStream.readUTFBytes(xmlFile.size);
+            fileStream.close();
+
+            try {
+                var xml: XML = new XML(string);
+                // 以前の版は、項目が1つも無いと0バイトのファイルを作るので、それは壊れているとみなさない
+                if (xmlFile.size == 0 || xml.nodeKind() == "element") {
+                    return xml;
+                }
+            } catch (error: Error) {
+                trace(error);
+            }
+            return null;
         }
 
         /**
@@ -418,7 +443,8 @@ package org.mineap.nndd {
             var tempFile: File = new File(file.url + ".temp");
 
             fileStream.open(tempFile, FileMode.WRITE);
-            fileStream.writeUTFBytes(xml);
+            // String(xml) は、項目が無いと空文字になる
+            fileStream.writeUTFBytes(xml.toXMLString());
             fileStream.close();
 
             if (!file.exists) {
@@ -426,6 +452,18 @@ package org.mineap.nndd {
 
             } else {
                 //すでにファイルが存在するなら
+
+                if (backUpEnable && (file.size == 0 || readXML(file) == null)) {
+                    // 壊れた内容で、控えを上書きしない
+                    if (file.size > 0) {
+                        try {
+                            file.copyTo(new File(file.url + ".broken"), true);
+                        } catch (error: Error) {
+                            trace(error.getStackTrace());
+                        }
+                    }
+                    backUpEnable = false;
+                }
 
                 var tempSize: Number = tempFile.size;
                 var fileSize: Number = file.size;

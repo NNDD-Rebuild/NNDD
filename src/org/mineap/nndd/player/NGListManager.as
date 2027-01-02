@@ -82,6 +82,9 @@ package org.mineap.nndd.player {
                 }
 
                 var ngXML: XML = fileIO.loadXMLSync(libraryFile.url + "/ngList.xml", true);
+                if (ngXML == null) {
+                    throw new Error("ファイルが壊れています。");
+                }
                 var ngList: XMLList = ngXML.children();
 
                 if (ngList.length() < 1) {

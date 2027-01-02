@@ -1,6 +1,4 @@
 package org.mineap.util.config {
-    import flash.events.ErrorEvent;
-    import flash.events.IOErrorEvent;
     import flash.filesystem.File;
     import flash.filesystem.FileMode;
     import flash.filesystem.FileStream;
@@ -94,7 +92,7 @@ package org.mineap.util.config {
         public function getNames(): Vector.<String> {
             var keys: Vector.<String> = new Vector.<String>();
 
-            var xmlList: XMLList = _confXML.children();
+            var xmlList: XMLList = _confXML.elements();
 
             if (xmlList != null && xmlList.length() > 0) {
                 var index: int = 0;
@@ -116,43 +114,60 @@ package org.mineap.util.config {
 
             trace("load");
 
-            XML.ignoreWhitespace = true;
-
-            var fileStream: FileStream = new FileStream();
-            fileStream.addEventListener(IOErrorEvent.IO_ERROR, errorHandler);
-
             if (!this._confFile.exists) {
                 // AIR 3.3とAIR 3.4でMacOSXの場合に保存場所が変わった件の対応
                 ConfUtil.movePrefToAppSupport();
             }
 
-            if (this._confFile.exists) {
-
-                try {
-
-                    fileStream.open(this._confFile, FileMode.READ);
-                    var string: String = fileStream.readUTFBytes(_confFile.size);
-                    try {
-                        _confXML = new XML(string);
-                    } catch (error: Error) {
-                        trace(error.getStackTrace());
-                        _confXML = <config/>;
-                    }
-
-                    fileStream.close();
-                    fileStream.removeEventListener(IOErrorEvent.IO_ERROR, errorHandler);
-
-                    return true;
-
-                } catch (error: Error) {
-                    trace(error.getStackTrace());
-                    return false;
-                }
-
+            if (!this._confFile.exists) {
+                return false;
             }
 
-            return false;
+            var xml: XML = read(this._confFile);
+            if (xml == null) {
+                // 壊れている。壊れたファイルを別名で残して、控えから戻す
+                var backFile: File = new File(_confFile.url + ".back");
+                xml = read(backFile);
+                try {
+                    _confFile.copyTo(new File(_confFile.url + ".broken"), true);
+                    if (xml != null) {
+                        backFile.copyTo(_confFile, true);
+                    }
+                } catch (error: Error) {
+                    trace(error.getStackTrace());
+                }
+            }
 
+            // 控えも無いときは、初期設定で続ける
+            _confXML = (xml != null) ? xml : <config/>;
+            return true;
+
+        }
+
+        /** 設定ファイルを読む。読めないときや、設定ファイルの形になっていないときは null を返す */
+        private function read(file: File): XML {
+            try {
+                if (!file.exists) {
+                    return null;
+                }
+
+                var fileStream: FileStream = new FileStream();
+                fileStream.open(file, FileMode.READ);
+                var string: String = fileStream.readUTFBytes(file.size);
+                fileStream.close();
+
+                // 値の前後の空白を残す
+                XML.ignoreWhitespace = false;
+                var xml: XML = new XML(string);
+                if (xml.nodeKind() == "element") {
+                    return xml;
+                }
+            } catch (error: Error) {
+                trace(error.getStackTrace());
+            } finally {
+                XML.ignoreWhitespace = true;
+            }
+            return null;
         }
 
         /**
@@ -161,23 +176,34 @@ package org.mineap.util.config {
          */
         public function save(): void {
 
-            var fileStream: FileStream = new FileStream();
-            fileStream.addEventListener(IOErrorEvent.IO_ERROR, errorHandler);
+            var lines: Array = ["<config>"];
+            var prettyPrinting: Boolean = XML.prettyPrinting;
+            // 整形すると、値の前後の空白が消える
+            XML.prettyPrinting = false;
+            try {
+                for each(var item: XML in _confXML.elements()) {
+                    lines.push("  " + item.toXMLString());
+                }
+            } finally {
+                XML.prettyPrinting = prettyPrinting;
+            }
+            lines.push("</config>");
 
             try {
-                if (_confFile.exists) {
-                    var newFile: File = new File(_confFile.nativePath + ".back");
-                    _confFile.copyTo(newFile, true);
-                    _confFile.deleteFile();
+                if (read(_confFile) != null) {
+                    _confFile.copyTo(new File(_confFile.nativePath + ".back"), true);
                 }
             } catch (error: Error) {
                 trace(error.getStackTrace());
             }
 
-            fileStream.open(_confFile, FileMode.WRITE);
-            fileStream.writeUTFBytes(_confXML);
+            // 書き込みの途中で止まっても元の設定が残るように、一時ファイルに書いてから置き換える
+            var tempFile: File = new File(_confFile.nativePath + ".temp");
+            var fileStream: FileStream = new FileStream();
+            fileStream.open(tempFile, FileMode.WRITE);
+            fileStream.writeUTFBytes(lines.join("\n"));
             fileStream.close();
-            fileStream.removeEventListener(IOErrorEvent.IO_ERROR, errorHandler);
+            tempFile.moveTo(_confFile, true);
         }
 
         /**
@@ -185,21 +211,6 @@ package org.mineap.util.config {
          */
         public function clearOnMemory(): void {
             _confXML = <config/>;
-        }
-
-        /**
-         *
-         * @param event
-         *
-         */
-        public function errorHandler(event: ErrorEvent): void {
-            trace(event);
-            (event.currentTarget as FileStream).removeEventListener(IOErrorEvent.IO_ERROR, errorHandler);
-            try {
-                (event.currentTarget as FileStream).close();
-            } catch (error: Error) {
-                trace(error.getStackTrace());
-            }
         }
 
         /**

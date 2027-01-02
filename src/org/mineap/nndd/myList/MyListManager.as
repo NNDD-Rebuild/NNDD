@@ -590,6 +590,11 @@ package org.mineap.nndd.myList {
 
                 var fileIO: FileIO = new FileIO(LogManager.instance);
                 var xml: XML = fileIO.loadXMLSync(saveFile.url, true);
+                if (xml == null) {
+                    _logManager.addLog("マイリスト一覧を読み込めません:" + saveFile.nativePath);
+                    Alert.show("マイリストの一覧が壊れていて、読み込めませんでした。\n" + saveFile.nativePath, Message.M_ERROR);
+                    return false;
+                }
 
                 _tree_MyList.splice(0, _tree_MyList.length);
                 _myListName_MyList_Map = new Object();
@@ -623,6 +628,9 @@ package org.mineap.nndd.myList {
             if (file.exists) {
                 var fileIO: FileIO = new FileIO(LogManager.instance);
                 var xml: XML = fileIO.loadXMLSync(file.url, true);
+                if (xml == null) {
+                    return;
+                }
 
                 var xmlList: XMLList = xml.children();
                 var myList: XML = searchXMLFromMyListXML(xmlList, myListName);
@@ -680,9 +688,7 @@ package org.mineap.nndd.myList {
                 var fileIO: FileIO = new FileIO(LogManager.instance);
                 var xml: XML = fileIO.loadXMLSync(file.url, true);
 
-                var xmls: XMLList = xml.children();
-
-                var sortType: MyListSortType = seachSortTypeFromXML(xmls, myListName);
+                var sortType: MyListSortType = (xml != null) ? seachSortTypeFromXML(xml.children(), myListName) : null;
 
                 if (sortType != null) {
                     name = sortType.sortFiledName;
