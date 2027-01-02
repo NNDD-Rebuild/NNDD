@@ -186,7 +186,8 @@ package org.mineap.nndd {
                 var videoId: String = searchItem.videoId;
                 var videoCondition: String = "";
                 var video: NNDDVideo = LibraryManagerBuilder.instance.libraryManager.isExist(searchItem.videoId);
-                var localURL: String;
+                // AS3 の var は繰り返しの中でも1つなので、毎回空に戻す
+                var localURL: String = null;
                 if (video != null) {
                     localURL = video.getDecodeUrl();
                     if (video.isEconomy) {
