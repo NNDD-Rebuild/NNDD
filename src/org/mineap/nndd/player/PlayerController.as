@@ -183,6 +183,7 @@ package org.mineap.nndd.player {
         private var _dmsTempFile: File = null;
         private var _dmsVideoTitle: String = null;
         private var _dmsComments: Comments = null;
+        private var _dmsCookie: String = null;
         /** プレイリストから再生しているときだけ {playList: PlayList, index: int} */
         private var _dmsPlayList: Object = null;
         private var _suppressDmsStop: Boolean = false;
@@ -1022,6 +1023,7 @@ package org.mineap.nndd.player {
             var self: PlayerController = this;
             var downloader: DmsHlsDownloader = new DmsHlsDownloader();
             downloader.ffmpeg = FfmpegUtil.selectedFfmpeg;
+            downloader.cookie = _dmsCookie;
             _dmsStreamDownloader = downloader;
             downloader.logCallback = function(msg: String): void {
                 LogManager.instance.addLog(msg);
@@ -4919,6 +4921,7 @@ package org.mineap.nndd.player {
                         nnddDownloaderForStreaming.addEventListener(
                             NNDDDownloader.DOWNLOAD_PROCESS_COMPLETE,
                             function (event: Event): void {
+                                _dmsCookie = (event.target as NNDDDownloader).dmsCookie;
                                 _playMovie(
                                     (event.target as NNDDDownloader).streamingUrl,
                                     (event.target as NNDDDownloader).fmsToken,

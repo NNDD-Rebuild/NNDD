@@ -85,6 +85,9 @@ package org.mineap.nndd {
         public var _dmcResultAnalyzer: DmcResultAnalyzer;
 
         public var _dmsAccess: ApiDmsAccess;
+        private var _dmsCookie: String = null;
+        /** ログイン側の情報で配信を始めたかどうか */
+        private var _isDmsLoginSession: Boolean = false;
         public var _dmsResultAnalyzer: DmsResultAnalyzer;
         private var _dmsHlsDownloader: DmsHlsDownloader;
         private var _dmsDownloaded: Boolean = false;
@@ -1528,6 +1531,9 @@ package org.mineap.nndd {
             }
 
             if (bestVideo == null || bestAudio == null) {
+                if (retryDmsAsGuest("利用可能なストリームがありません")) {
+                    return;
+                }
                 LogManager.instance.addLog(CREATE_DMS_SESSION_FAIL + ":" + _videoId + ": 利用可能なストリームがありません");
                 var noStreamErr: IOErrorEvent = new IOErrorEvent(CREATE_DMS_SESSION_FAIL, false, false, "利用可能なストリームがありません");
                 dispatchEvent(noStreamErr);
@@ -1535,9 +1541,13 @@ package org.mineap.nndd {
                 return;
             }
 
+            _isDmsLoginSession = isDmsLogin;
             _dmsAccess = new ApiDmsAccess();
             _dmsAccess.addEventListener(Event.COMPLETE, createDmsSessionSuccess);
             _dmsAccess.addEventListener(IOErrorEvent.IO_ERROR, function(e: IOErrorEvent): void {
+                if (retryDmsAsGuest(e.text)) {
+                    return;
+                }
                 LogManager.instance.addLog(CREATE_DMS_SESSION_FAIL + ":" + _videoId + ":" + e.text);
                 dispatchEvent(new IOErrorEvent(CREATE_DMS_SESSION_FAIL, false, false, e.text));
                 close(true, true, e);
@@ -1556,13 +1566,41 @@ package org.mineap.nndd {
                 _watchVideo.domandAccessRightKey,
                 String(bestVideo.id),
                 String(bestAudio.id),
-                _watchVideo.watchTrackId
+                _watchVideo.watchTrackId,
+                _isDmsLoginSession
             );
+        }
+
+        /** ログイン側の情報 (会員向けの画質) で配信を始めるかどうか */
+        private function get isDmsLogin(): Boolean {
+            return Login.manualUserSession != null && !_watchVideo.guestFetched && !_watchVideo.dmsFromGuest;
+        }
+
+        /** ログイン側の情報で配信を始められなかったら、ゲストの画質で始め直す */
+        private function retryDmsAsGuest(reason: String): Boolean {
+            if (_watchVideo == null || !isDmsLogin || !_watchVideo.useGuestForDms()) {
+                return false;
+            }
+            LogManager.instance.addLog("DMS: ログイン側の情報で配信を始められないため、ゲストの画質を使います:" + reason);
+            _dmsCookie = null;
+            createDmsSession();
+            return true;
         }
 
         private function createDmsSessionSuccess(event: Event): void {
             _dmsAccess.removeEventListener(Event.COMPLETE, createDmsSessionSuccess);
             _dmsResultAnalyzer.analyze(_dmsAccess.data);
+
+            if (_isDmsLoginSession) {
+                _dmsCookie = _dmsAccess.domandCookie;
+                if (!_dmsResultAnalyzer.isValid || _dmsCookie == null) {
+                    var reason: String = _dmsResultAnalyzer.isValid ? "視聴許可の Cookie がありません" : "contentUrl が取得できません";
+                    _dmsResultAnalyzer = new DmsResultAnalyzer();
+                    if (retryDmsAsGuest(reason)) {
+                        return;
+                    }
+                }
+            }
 
             if (!_dmsResultAnalyzer.isValid) {
                 LogManager.instance.addLog(CREATE_DMS_SESSION_FAIL + ":" + _videoId + ": contentUrl が取得できません");
@@ -1588,6 +1626,7 @@ package org.mineap.nndd {
                 // ダウンロードモード: セグメントを取得しながら 1 本の MP4 にまとめる
                 _dmsHlsDownloader = new DmsHlsDownloader();
                 _dmsHlsDownloader.ffmpeg = FfmpegUtil.selectedFfmpeg;
+                _dmsHlsDownloader.cookie = _dmsCookie;
                 _dmsHlsDownloader.logCallback = function(msg: String): void {
                     LogManager.instance.addLog(msg);
                 };
@@ -2190,6 +2229,11 @@ package org.mineap.nndd {
             dispatchEvent(new Event(DOWNLOAD_PROCESS_COMPLETE));
 
             close(false, false);
+        }
+
+        /** ログイン側の画質で配信を始めたときの、CDN への視聴許可の Cookie。ゲストの画質のときは null */
+        public function get dmsCookie(): String {
+            return this._dmsCookie;
         }
 
         /**
