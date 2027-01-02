@@ -3636,6 +3636,16 @@ private function categoryListItemClicked(event: ListEvent): void {
     }
 }
 
+/** ランキングの更新が終わったときの後片付け。これを忘れると、次の更新が「他の更新が進行中」になる */
+private function finishRankingRenew(): void {
+    rankingLoader = null;
+    if (loading != null) {
+        loading.stop();
+        loading.remove();
+        loading = null;
+    }
+}
+
 /**
  * ランキングの更新ボタンが押されたときの動作
  *
@@ -3721,6 +3731,7 @@ private function rankingRenewButtonClicked(): void {
                     dataGrid_ranking.enabled = true;
                     logManager.addLog("ランキング更新に失敗:" + event.text + ":" + event);
                     Alert.show("ランキングの取得に失敗\n" + event.text, Message.M_ERROR);
+                    finishRankingRenew();
                 });
                 rankingLoader.addEventListener(Event.COMPLETE, function (event: Event): void {
                     setEnableRadioButtons(true);
@@ -3728,11 +3739,18 @@ private function rankingRenewButtonClicked(): void {
                     list_categoryList.enabled = true;
                     dataGrid_ranking.enabled = true;
 
+                    finishRankingRenew();
+
                     var rankingListBuilder: RankingListBuilder = new RankingListBuilder();
                     if (period !== NicoRankingUrl.NEW_ARRIVAL) {
-                        rankingProvider = rankingListBuilder.getRankingArrayCollectionFromJson(
-                            (event.currentTarget as RankingLoader).data
-                        );
+                        try {
+                            rankingProvider = rankingListBuilder.getRankingArrayCollectionFromJson(
+                                (event.currentTarget as RankingLoader).data
+                            );
+                        } catch (rankingError: Error) {
+                            logManager.addLog("ランキングの解析に失敗:" + rankingError + "\n" + rankingError.getStackTrace());
+                            Alert.show("ランキングの取得に失敗\n" + rankingError.message, Message.M_ERROR);
+                        }
                     } else {
                         try {
                             rankingProvider = rankingListBuilder.getNewArrivalArrayCollectionFromHtml(
@@ -3759,11 +3777,6 @@ private function rankingRenewButtonClicked(): void {
                         list_categoryList.selectedIndex = categoryListIndex;
                         list_categoryList.scrollToIndex(categoryListIndex);
                     }
-
-                    rankingLoader = null;
-                    loading.stop();
-                    loading.remove();
-                    loading = null;
                 });
 
                 var genre: String = "all";
@@ -3787,11 +3800,7 @@ private function rankingRenewButtonClicked(): void {
                            genre, "エラー");
                 logManager.addLog("ランキング更新中に想定外の例外が発生しました。\n" + "\n期間=" + period + ", カテゴリ=" +
                                   genre + "\n" + error.getStackTrace());
-                if (loading != null) {
-                    loading.stop();
-                    loading.remove();
-                    loading = null;
-                }
+                finishRankingRenew();
                 dataGrid_ranking.enabled = true;
             }
         } else if (rankingRenewButton.label == Message.L_CANCEL) {
